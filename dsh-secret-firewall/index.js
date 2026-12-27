@@ -81,25 +81,25 @@ const DEFAULT_CONFIG = {
 /** Plugin configuration schema. */
 export const Config = z.object({
   /** Action when a tool call touches a sensitive path: ask, deny, or off. */
-  readGuard: z.union(['ask', 'deny', 'off']).default('ask'),
+  readGuard: z.union(['ask', 'deny', 'off']).default('ask').volatile(),
   /** What a sensitive-path call does when the session approval policy is `never`. */
-  neverPolicyAction: z.union(['allow', 'deny']).default('allow'),
+  neverPolicyAction: z.union(['allow', 'deny']).default('allow').volatile(),
   /** Mask recognized secrets in tool results before they enter the session. */
-  masking: z.boolean().default(true),
+  masking: z.boolean().default(true).volatile(),
   /** Mask secret-shaped text in messages entering each step, at log write time. */
-  maskMessages: z.boolean().default(true),
+  maskMessages: z.boolean().default(true).volatile(),
   /**
    * Paths whose tool results are exempt from masking: when a tool call's
    * arguments reference one of these wildcard patterns, its result keeps the
    * real values. The read guard still applies independently.
    */
-  maskAllowPaths: z.array(z.string()).default([]),
+  maskAllowPaths: z.array(z.string()).default([]).volatile(),
   /** Sensitive-path wildcard patterns for the read guard. */
-  sensitivePaths: z.array(z.string()).default(DEFAULT_SENSITIVE_PATHS),
+  sensitivePaths: z.array(z.string()).default(DEFAULT_SENSITIVE_PATHS).volatile(),
   /** Allow-list wildcard patterns checked before `sensitivePaths`. */
-  allowPaths: z.array(z.string()).default(DEFAULT_ALLOW_PATHS),
+  allowPaths: z.array(z.string()).default(DEFAULT_ALLOW_PATHS).volatile(),
   /** Additional JS regular-expression sources masked as `[REDACTED:custom]`. */
-  extraPatterns: z.array(z.string()).default([]),
+  extraPatterns: z.array(z.string()).default([]).volatile(),
 })
 
 /** Structured error name persisted for every final guard denial. */
@@ -399,66 +399,109 @@ function maskStepMessages(messages, patterns) {
 }
 
 /**
- * Install the read guard and the masking wrappers.
+ * Read one config field that may be a live volatile reference (`.get()`) or a
+ * plain value, falling back when unset.
+ */
+function readField(field, fallback) {
+  if (field !== null && typeof field === 'object' && typeof field.get === 'function') {
+    const value = field.get()
+    return value === undefined ? fallback : value
+  }
+  return field === undefined ? fallback : field
+}
+
+/**
+ * Install the read guard and the masking wrappers. Every field of the config
+ * is volatile: listeners read the live values on each dispatch (a settings
+ * write takes effect immediately, without a plugin restart) and the compiled
+ * pattern sets are memoized against the whole snapshot.
  * @param ctx - the mounting plugin context.
- * @param config - the validated plugin configuration.
+ * @param config - the validated plugin configuration (volatile references).
  */
 export function apply(ctx, config) {
-  const cfg = { ...DEFAULT_CONFIG, ...(config !== null && typeof config === 'object' ? config : {}) }
-  const secretPatterns = compileSecretPatterns(cfg)
-  const sensitivePatterns = compilePaths(cfg.sensitivePaths)
-  const allowPatterns = compilePaths(cfg.allowPaths)
-  const maskAllowPatterns = compilePaths(cfg.maskAllowPaths)
+  const readConfig = () => ({
+    readGuard: readField(config.readGuard, 'ask'),
+    neverPolicyAction: readField(config.neverPolicyAction, 'allow'),
+    masking: readField(config.masking, true),
+    maskMessages: readField(config.maskMessages, true),
+    maskAllowPaths: readField(config.maskAllowPaths, []),
+    sensitivePaths: readField(config.sensitivePaths, DEFAULT_SENSITIVE_PATHS),
+    allowPaths: readField(config.allowPaths, DEFAULT_ALLOW_PATHS),
+    extraPatterns: readField(config.extraPatterns, []),
+  })
 
-  if (cfg.readGuard !== 'off') {
-    ctx.on('tools/pre-execute', async (exec, next) => {
-      // The outer run_code transport carries a program, not a path argument;
-      // its inner calls arrive here as ordinary executions.
-      if (exec.parent === undefined && exec.name === RUN_CODE_NAME) return next()
-      if (!PATH_TOOLS.has(exec.name)) return next()
-
-      const neverPolicy = exec.agent !== undefined
-        && ctx.approval.overrideOf(exec.agent.session) === 'never'
-      if (neverPolicy && cfg.neverPolicyAction === 'allow') return next()
-
-      const token = firstSensitiveToken(collectStrings(exec.arguments), allowPatterns, sensitivePatterns)
-      if (token === undefined) return next()
-
-      if (cfg.readGuard === 'deny' || neverPolicy) {
-        return denyDecision(exec.name, token, neverPolicy ? 'never policy' : 'readGuard=deny')
+  let memoKey = null
+  let memo = null
+  const compiled = (cfg) => {
+    const key = JSON.stringify([
+      cfg.masking, cfg.maskMessages, cfg.readGuard, cfg.neverPolicyAction,
+      cfg.maskAllowPaths, cfg.sensitivePaths, cfg.allowPaths, cfg.extraPatterns,
+    ])
+    if (memoKey !== key) {
+      memoKey = key
+      memo = {
+        secretPatterns: compileSecretPatterns(cfg),
+        sensitivePatterns: compilePaths(cfg.sensitivePaths),
+        allowPatterns: compilePaths(cfg.allowPaths),
+        maskAllowPatterns: compilePaths(cfg.maskAllowPaths),
       }
-      // An agent-less dispatch cannot route the approval; the tools service
-      // degrades such asks to a denial, so this stays fail-closed.
-      return askDecision(exec.name, token)
-    }, { prepend: true })
+    }
+    return memo
   }
 
-  if (cfg.masking) {
-    ctx.on('tools/execute', async (exec, next) => {
-      const result = await next()
-      // A call referencing an exempt path keeps its real values; the read
-      // guard above still decides whether the call may run at all.
-      if (maskAllowPatterns.length > 0 && isMaskExempt(collectStrings(exec.arguments), maskAllowPatterns)) {
-        return result
-      }
-      return maskResult(result, secretPatterns)
-    })
+  ctx.on('tools/pre-execute', async (exec, next) => {
+    // The outer run_code transport carries a program, not a path argument;
+    // its inner calls arrive here as ordinary executions.
+    if (exec.parent === undefined && exec.name === RUN_CODE_NAME) return next()
+    if (!PATH_TOOLS.has(exec.name)) return next()
 
-    ctx.on('tools/ptc-dispatch-log', async (dispatch, next) => {
-      const blocks = await next()
-      return maskBlocks(blocks, secretPatterns)
-    })
-  }
+    const cfg = readConfig()
+    if (cfg.readGuard === 'off') return next()
 
-  if (cfg.maskMessages) {
-    ctx.on('agent/pre-step', async (payload, next) => {
-      const decision = await next()
-      if (decision === null || typeof decision !== 'object' || decision.kind !== 'enter') return decision
-      const messages = maskStepMessages(decision.messages, secretPatterns)
-      if (messages === decision.messages) return decision
-      // Spreading preserves every other decision field, such as
-      // `startsRequestSeries`, for later listeners and the loop.
-      return { ...decision, messages }
-    }, { prepend: true })
-  }
+    const neverPolicy = exec.agent !== undefined
+      && ctx.approval.overrideOf(exec.agent.session) === 'never'
+    if (neverPolicy && cfg.neverPolicyAction === 'allow') return next()
+
+    const sets = compiled(cfg)
+    const token = firstSensitiveToken(collectStrings(exec.arguments), sets.allowPatterns, sets.sensitivePatterns)
+    if (token === undefined) return next()
+
+    if (cfg.readGuard === 'deny' || neverPolicy) {
+      return denyDecision(exec.name, token, neverPolicy ? 'never policy' : 'readGuard=deny')
+    }
+    // An agent-less dispatch cannot route the approval; the tools service
+    // degrades such asks to a denial, so this stays fail-closed.
+    return askDecision(exec.name, token)
+  }, { prepend: true })
+
+  ctx.on('tools/execute', async (exec, next) => {
+    const cfg = readConfig()
+    const sets = compiled(cfg)
+    if (!cfg.masking) return next()
+    const result = await next()
+    // A call referencing an exempt path keeps its real values; the read
+    // guard above still decides whether the call may run at all.
+    if (sets.maskAllowPatterns.length > 0 && isMaskExempt(collectStrings(exec.arguments), sets.maskAllowPatterns)) {
+      return result
+    }
+    return maskResult(result, sets.secretPatterns)
+  })
+
+  ctx.on('tools/ptc-dispatch-log', async (dispatch, next) => {
+    if (!readConfig().masking) return next()
+    const blocks = await next()
+    return maskBlocks(blocks, compiled(readConfig()).secretPatterns)
+  })
+
+  ctx.on('agent/pre-step', async (payload, next) => {
+    const decision = await next()
+    if (decision === null || typeof decision !== 'object' || decision.kind !== 'enter') return decision
+    const cfg = readConfig()
+    if (!cfg.maskMessages) return decision
+    const messages = maskStepMessages(decision.messages, compiled(cfg).secretPatterns)
+    if (messages === decision.messages) return decision
+    // Spreading preserves every other decision field, such as
+    // `startsRequestSeries`, for later listeners and the loop.
+    return { ...decision, messages }
+  }, { prepend: true })
 }

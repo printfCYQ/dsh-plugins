@@ -73,9 +73,12 @@ const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIB\nabc\n-----END RSA PRIVATE KE
 const m3 = await call(l['tools/execute'], { name: 'bash', arguments: {}, agent }, async () => ({ isError: false, value: {}, content: [{ type: 'text', text: pem }] }))
 assert.equal(m3.content[0].text, '[REDACTED:private-key]')
 
-// 11. masking disabled -> listener not registered
+// 11. masking disabled -> results pass through unmasked (listener stays registered, gates live)
 l = makeCtx({ masking: false })
-assert.equal(l['tools/execute'], undefined); assert.equal(l['tools/ptc-dispatch-log'], undefined)
+const passUnmasked = await call(l['tools/execute'], { name: 'bash', arguments: {}, agent }, async () => ({
+  isError: false, value: {}, content: [{ type: 'text', text: 'OPENAI_API_KEY=supersecretvalue12345678' }],
+}))
+assert.equal(passUnmasked.content[0].text, 'OPENAI_API_KEY=supersecretvalue12345678')
 
 // 12. ptc-dispatch-log mask
 l = makeCtx({})
@@ -114,9 +117,10 @@ assert.equal(await l['agent/pre-step'][0].fn({}, async () => rejectDecision), re
 const cleanDecision = { kind: 'enter', messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }] }
 assert.equal(await l['agent/pre-step'][0].fn({}, async () => cleanDecision), cleanDecision)
 
-// 17. maskMessages=false -> no pre-step listener
+// 17. maskMessages=false -> pre-step decision passes through unchanged
 l = makeCtx({ maskMessages: false })
-assert.equal(l['agent/pre-step'], undefined)
+const passthroughDecision = { kind: 'enter', messages: [{ role: 'user', content: [{ type: 'text', text: 'OPENAI_API_KEY=supersecretvalue12345678' }] }] }
+assert.equal(await l['agent/pre-step'][0].fn({}, async () => passthroughDecision), passthroughDecision)
 
 console.log('V2 smoke tests passed')
 
@@ -150,3 +154,36 @@ const defaultMasked = await call(l['tools/execute'], { name: 'bash', arguments: 
 assert.match(defaultMasked.content[0].text, /\[REDACTED:github-token\]/)
 
 console.log('V3 smoke tests passed')
+
+// ===== V4: volatile live config refs =====
+
+// 22. config values delivered as reactive refs (.get()) are read per dispatch
+const liveListeners = (() => {
+  const listeners = {}
+  const holder = { masking: true }
+  const config = {
+    readGuard: { get: () => 'ask' },
+    neverPolicyAction: { get: () => 'allow' },
+    masking: { get: () => holder.masking },
+    maskMessages: { get: () => true },
+    maskAllowPaths: { get: () => [] },
+    sensitivePaths: { get: () => plugin.DEFAULT_SENSITIVE_PATHS },
+    allowPaths: { get: () => plugin.DEFAULT_ALLOW_PATHS },
+    extraPatterns: { get: () => [] },
+  }
+  const ctx = { on(n, fn) { (listeners[n] ??= []).push({ fn }); return () => {} }, approval: { overrideOf: () => undefined } }
+  plugin.apply(ctx, config)
+  return { listeners, holder }
+})()
+const SECRET_LINE = 'OPENAI_API_' + 'KEY=supersecret' + 'value12345678'
+const liveMasked = await call(liveListeners.listeners['tools/execute'], { name: 'bash', arguments: {}, agent }, async () => ({
+  isError: false, value: {}, content: [{ type: 'text', text: SECRET_LINE }],
+}))
+assert.match(liveMasked.content[0].text, /\[REDACTED:env-secret\]/)
+liveListeners.holder.masking = false
+const liveUnmasked = await call(liveListeners.listeners['tools/execute'], { name: 'bash', arguments: {}, agent }, async () => ({
+  isError: false, value: {}, content: [{ type: 'text', text: SECRET_LINE }],
+}))
+assert.equal(liveUnmasked.content[0].text, SECRET_LINE, 'live flip disables masking without re-apply')
+
+console.log('V4 smoke tests passed')
