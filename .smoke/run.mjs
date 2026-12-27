@@ -1,4 +1,36 @@
 import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+
+/**
+ * Bootstrap the two stub packages the plugin under test imports. They are
+ * written into .smoke/node_modules on every run (gitignored), so the harness
+ * works with plain Node anywhere — including CI — without a DSH installation.
+ */
+const STUB_DIR = new URL('./node_modules/', import.meta.url)
+const STUBS = {
+  '@deepseek-ai/schemastery/package.json':
+    '{"name":"@deepseek-ai/schemastery","version":"3.99.0-stub","type":"module","main":"index.js"}',
+  '@deepseek-ai/schemastery/index.js': [
+    'const node = () => ({ default() { return node() }, volatile() { return node() } })',
+    'export default {',
+    '  object: (fields) => ({ fields }),',
+    '  union: () => node(),',
+    '  string: () => node(),',
+    '  array: () => node(),',
+    '  boolean: () => node(),',
+    '}',
+    '',
+  ].join('\n'),
+  '@deepseek-ai/dsh-tools/package.json':
+    '{"name":"@deepseek-ai/dsh-tools","version":"0.3.0-rc.5-stub","type":"module","main":"index.js"}',
+  '@deepseek-ai/dsh-tools/index.js': 'export const RUN_CODE_NAME = "run_code"\n',
+}
+for (const [relPath, content] of Object.entries(STUBS)) {
+  const target = new URL(relPath, STUB_DIR)
+  mkdirSync(new URL('.', target), { recursive: true })
+  writeFileSync(target, content)
+}
+
 const plugin = await import('./index.js')
 
 function makeCtx(config, approvalPolicy = undefined) {
