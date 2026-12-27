@@ -13,6 +13,10 @@
  *   session.
  * - `tools/ptc-dispatch-log`: the durable log copy of a `run_code`
  *   sub-dispatch outcome is masked with the same patterns.
+ * - `agent/pre-step`: messages entering each step are masked before they are
+ *   appended to the session log, so the durable log and every later request
+ *   derived from it carry the masked text. Already-committed history is never
+ *   rewritten; until compaction folds it away, older events stay as written.
  *
  * @module dsh-secret-firewall
  */
@@ -67,6 +71,7 @@ const DEFAULT_CONFIG = {
   readGuard: 'ask',
   neverPolicyAction: 'allow',
   masking: true,
+  maskMessages: true,
   sensitivePaths: DEFAULT_SENSITIVE_PATHS,
   allowPaths: DEFAULT_ALLOW_PATHS,
   extraPatterns: [],
@@ -80,6 +85,8 @@ export const Config = z.object({
   neverPolicyAction: z.union(['allow', 'deny']).default('allow'),
   /** Mask recognized secrets in tool results before they enter the session. */
   masking: z.boolean().default(true),
+  /** Mask secret-shaped text in messages entering each step, at log write time. */
+  maskMessages: z.boolean().default(true),
   /** Sensitive-path wildcard patterns for the read guard. */
   sensitivePaths: z.array(z.string()).default(DEFAULT_SENSITIVE_PATHS),
   /** Allow-list wildcard patterns checked before `sensitivePaths`. */
@@ -353,6 +360,23 @@ function denyDecision(toolName, token, why) {
 }
 
 /**
+ * Mask text blocks of the messages entering one step. Returns the same array
+ * when nothing matched; never mutates the input messages.
+ */
+function maskStepMessages(messages, patterns) {
+  if (!Array.isArray(messages)) return messages
+  let changed = false
+  const next = messages.map((message) => {
+    if (message === null || typeof message !== 'object') return message
+    const maskedContent = maskBlocks(message.content, patterns)
+    if (maskedContent === message.content) return message
+    changed = true
+    return { ...message, content: maskedContent }
+  })
+  return changed ? next : messages
+}
+
+/**
  * Install the read guard and the masking wrappers.
  * @param ctx - the mounting plugin context.
  * @param config - the validated plugin configuration.
@@ -396,5 +420,17 @@ export function apply(ctx, config) {
       const blocks = await next()
       return maskBlocks(blocks, secretPatterns)
     })
+  }
+
+  if (cfg.maskMessages) {
+    ctx.on('agent/pre-step', async (payload, next) => {
+      const decision = await next()
+      if (decision === null || typeof decision !== 'object' || decision.kind !== 'enter') return decision
+      const messages = maskStepMessages(decision.messages, secretPatterns)
+      if (messages === decision.messages) return decision
+      // Spreading preserves every other decision field, such as
+      // `startsRequestSeries`, for later listeners and the loop.
+      return { ...decision, messages }
+    }, { prepend: true })
   }
 }

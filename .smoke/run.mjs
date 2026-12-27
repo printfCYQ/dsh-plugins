@@ -87,3 +87,35 @@ d = await call(l['tools/pre-execute'], { name: 'bash', arguments: { command: 'ex
 assert.equal(d.kind, 'ask')
 
 console.log('all smoke tests passed')
+
+// ===== V2: agent/pre-step message masking =====
+// 14. masks step messages and preserves other decision fields
+l = makeCtx({})
+assert.ok(l['agent/pre-step'], 'pre-step listener registered')
+const frozenMessage = Object.freeze({
+  role: 'user',
+  source: { kind: 'user' },
+  content: Object.freeze([{ type: 'text', text: 'use OPENAI_API_KEY=supersecretvalue12345678 please' }]),
+})
+const decision = { kind: 'enter', messages: [frozenMessage], startsRequestSeries: true }
+const d2 = await l['agent/pre-step'][0].fn({}, async () => decision)
+assert.equal(d2.kind, 'enter')
+assert.equal(d2.startsRequestSeries, true, 'spread preserves decision fields')
+assert.match(d2.messages[0].content[0].text, /\[REDACTED:env-secret\]/)
+assert.doesNotMatch(d2.messages[0].content[0].text, /supersecretvalue/)
+// original frozen message untouched
+assert.match(frozenMessage.content[0].text, /supersecretvalue/)
+
+// 15. reject decision passes through unchanged
+const rejectDecision = { kind: 'reject' }
+assert.equal(await l['agent/pre-step'][0].fn({}, async () => rejectDecision), rejectDecision)
+
+// 16. clean decision keeps identity
+const cleanDecision = { kind: 'enter', messages: [{ role: 'user', content: [{ type: 'text', text: 'hello' }] }] }
+assert.equal(await l['agent/pre-step'][0].fn({}, async () => cleanDecision), cleanDecision)
+
+// 17. maskMessages=false -> no pre-step listener
+l = makeCtx({ maskMessages: false })
+assert.equal(l['agent/pre-step'], undefined)
+
+console.log('V2 smoke tests passed')
