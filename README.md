@@ -4,7 +4,7 @@
   <p><b>A secret firewall for DeepSeek Harness — mask keys and tokens in tool results and step messages, and confirm before tools read sensitive files</b></p>
 
   <p>
-    <a href="https://github.com/printfCYQ/dsh-secret-firewall/actions"><img alt="CI" src="https://img.shields.io/badge/CI-local%20smoke%20tests-blue" /></a>
+    <a href="https://www.npmjs.com/package/dsh-secret-firewall"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-secret-firewall" /></a>
     <a href="https://github.com/printfCYQ/dsh-secret-firewall/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/printfCYQ/dsh-secret-firewall" /></a>
     <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
     <a href="https://github.com/deepseek-ai/deepseek-harness"><img alt="Supported DSH versions: 0.3.0-rc.5+" src="https://img.shields.io/badge/DSH-0.3.0--rc.5%2B-4d6bfe" /></a>
@@ -36,19 +36,18 @@ Everything is configurable in **Settings → Secret firewall** (changes take eff
 
 Requires DSH 0.3.0-rc.5 or later.
 
-**From the plugin market** (after npm publication): search *Secret firewall* in the plugin market and install.
+**From npm / the plugin market**:
+
+```sh
+dsh plugin --profile <your-profile> add dsh-secret-firewall@latest
+```
+
+Or search *Secret firewall* in the DeepSeek Harness plugin market and install with one click.
 
 **From a local directory**: in DeepSeek Harness, open **Plugins → Add plugin** and pick this repository's `dsh-secret-firewall/` directory. Or from the command line:
 
 ```sh
 dsh plugin --profile <your-profile> add /path/to/dsh-secret-firewall
-```
-
-**From source**:
-
-```sh
-git clone https://github.com/printfCYQ/dsh-secret-firewall.git
-dsh plugin --profile <your-profile> add ./dsh-secret-firewall/dsh-secret-firewall
 ```
 
 ## Configuration

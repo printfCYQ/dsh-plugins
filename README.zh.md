@@ -4,6 +4,7 @@
   <p><b>DeepSeek Harness 的密钥防火墙 —— 遮蔽工具结果与步进消息中的密钥令牌,工具读取敏感文件前先向你确认</b></p>
 
   <p>
+    <a href="https://www.npmjs.com/package/dsh-secret-firewall"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-secret-firewall" /></a>
     <a href="https://github.com/printfCYQ/dsh-secret-firewall/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/printfCYQ/dsh-secret-firewall" /></a>
     <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
     <a href="https://github.com/deepseek-ai/deepseek-harness"><img alt="DSH 0.3.0-rc.5+" src="https://img.shields.io/badge/DSH-0.3.0--rc.5%2B-4d6bfe" /></a>
@@ -35,19 +36,18 @@ Agent 会读配置文件、跑 shell,并把看到的一切写进会话日志。A
 
 需要 DSH 0.3.0-rc.5 及以上。
 
-**从插件市场**(npm 发布后):在插件市场搜索 *Secret firewall* 一键安装。
+**从 npm / 插件市场**:
+
+```sh
+dsh plugin --profile <你的profile> add dsh-secret-firewall@latest
+```
+
+或在 DeepSeek Harness 的插件市场搜索 *Secret firewall* 一键安装。
 
 **从本地目录**:DeepSeek Harness 中打开 **插件 → 添加插件**,选择本仓库的 `dsh-secret-firewall/` 目录;或命令行:
 
 ```sh
 dsh plugin --profile <你的profile> add /path/to/dsh-secret-firewall
-```
-
-**从源码**:
-
-```sh
-git clone https://github.com/printfCYQ/dsh-secret-firewall.git
-dsh plugin --profile <你的profile> add ./dsh-secret-firewall/dsh-secret-firewall
 ```
 
 ## 配置
