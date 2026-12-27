@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Syntax-check plugin sources
+        run: |
+          node --check dsh-secret-firewall/index.js
+          node --check dsh-secret-firewall/client.js
+      - name: Validate manifests and locales
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('dsh-secret-firewall/package.json','utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('dsh-secret-firewall/locale/en.json','utf8'))"
+          node -e "JSON.parse(require('fs').readFileSync('dsh-secret-firewall/locale/zh.json','utf8'))"
+      - name: Smoke tests (22 assertions)
+        run: node .smoke/run.mjs
