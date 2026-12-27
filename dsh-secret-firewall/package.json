@@ -1,10 +1,30 @@
 {
   "name": "dsh-secret-firewall",
   "version": "0.4.2",
-  "private": true,
-  "type": "module",
   "description": "Masks API keys, tokens, and private keys in tool results, and confirms before tools read sensitive files such as .env or id_rsa. Ships its own settings page.",
   "license": "MIT",
+  "author": "printfCYQ <459987870@qq.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/printfCYQ/dsh-secret-firewall.git"
+  },
+  "homepage": "https://github.com/printfCYQ/dsh-secret-firewall#readme",
+  "bugs": {
+    "url": "https://github.com/printfCYQ/dsh-secret-firewall/issues"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "security",
+    "secrets",
+    "firewall",
+    "masking"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
