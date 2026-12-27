@@ -119,3 +119,34 @@ l = makeCtx({ maskMessages: false })
 assert.equal(l['agent/pre-step'], undefined)
 
 console.log('V2 smoke tests passed')
+
+// ===== V3: maskAllowPaths exemption =====
+// 18. exempt path -> result keeps real values
+l = makeCtx({ maskAllowPaths: ['.env'] })
+const exemptResult = {
+  isError: false,
+  value: { out: 'DEMO_API_KEY=sk-fake1234567890abcdef1234' },
+  content: [{ type: 'text', text: 'DEMO_TOKEN=ghp_FAKEFAKEFAKEFAKEFAKEFAKEFAKE' }],
+}
+const passthrough = await call(l['tools/execute'], { name: 'bash', arguments: { command: 'cat .env' }, agent }, async () => exemptResult)
+assert.equal(passthrough, exemptResult, 'exempt call returns the original result reference')
+assert.match(passthrough.content[0].text, /ghp_FAKEFAKEFAKE/)
+
+// 19. non-exempt call in the same config -> still masked
+const stillMasked = await call(l['tools/execute'], { name: 'bash', arguments: { command: 'cat config.yaml' }, agent }, async () => ({
+  isError: false, value: {}, content: [{ type: 'text', text: 'OPENAI_API_KEY=supersecretvalue12345678' }],
+}))
+assert.match(stillMasked.content[0].text, /\[REDACTED:env-secret\]/)
+
+// 20. exemption does not silence the read guard (ask still returned)
+d = await call(l['tools/pre-execute'], { name: 'read', arguments: { file_path: '/p/.env' }, agent }, async () => 'dispatched')
+assert.equal(d.kind, 'ask', 'maskAllowPaths does not bypass the read guard')
+
+// 21. default config (no exemption) -> masked (regression guard)
+l = makeCtx({})
+const defaultMasked = await call(l['tools/execute'], { name: 'bash', arguments: { command: 'cat .env' }, agent }, async () => ({
+  isError: false, value: {}, content: [{ type: 'text', text: 'DEMO_TOKEN=ghp_FAKEFAKEFAKEFAKEFAKEFAKEFAKE' }],
+}))
+assert.match(defaultMasked.content[0].text, /\[REDACTED:github-token\]/)
+
+console.log('V3 smoke tests passed')

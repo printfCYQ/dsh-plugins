@@ -1,7 +1,7 @@
 /**
  * Secret firewall for DeepSeek Harness.
  *
- * Two defenses over the tool pipeline:
+ * Defenses over the tool pipeline and step intake:
  *
  * - `tools/pre-execute` (prepended): before the `read` tool and the `bash` /
  *   `pwsh` shells dispatch, their arguments are tokenized and matched against
@@ -72,6 +72,7 @@ const DEFAULT_CONFIG = {
   neverPolicyAction: 'allow',
   masking: true,
   maskMessages: true,
+  maskAllowPaths: [],
   sensitivePaths: DEFAULT_SENSITIVE_PATHS,
   allowPaths: DEFAULT_ALLOW_PATHS,
   extraPatterns: [],
@@ -87,6 +88,12 @@ export const Config = z.object({
   masking: z.boolean().default(true),
   /** Mask secret-shaped text in messages entering each step, at log write time. */
   maskMessages: z.boolean().default(true),
+  /**
+   * Paths whose tool results are exempt from masking: when a tool call's
+   * arguments reference one of these wildcard patterns, its result keeps the
+   * real values. The read guard still applies independently.
+   */
+  maskAllowPaths: z.array(z.string()).default([]),
   /** Sensitive-path wildcard patterns for the read guard. */
   sensitivePaths: z.array(z.string()).default(DEFAULT_SENSITIVE_PATHS),
   /** Allow-list wildcard patterns checked before `sensitivePaths`. */
@@ -208,23 +215,38 @@ function matchesAnyPath(token, compiled) {
   return false
 }
 
-/**
- * Find the first sensitive path token in argument strings. Shell punctuation
- * and option prefixes are stripped so `cat ~/.ssh/id_rsa` and
- * `--env-file=.env` both surface their sensitive token.
- */
-function findSensitiveToken(strings, allowPatterns, sensitivePatterns) {
+/** Path-shaped candidate tokens found in argument strings. */
+function* pathTokens(strings) {
   for (const raw of strings) {
     if (typeof raw !== 'string' || raw === '' || raw.length > 8192) continue
     const normalized = raw.replaceAll('\\', '/')
     for (const token of normalized.split(/[\s"'`;|&<>(){}[\],=]+/)) {
       const trimmed = token.replace(/^[-]+/, '')
       if (trimmed === '' || trimmed.length > 4096) continue
-      if (matchesAnyPath(trimmed, allowPatterns)) continue
-      if (matchesAnyPath(trimmed, sensitivePatterns)) return trimmed
+      yield trimmed
     }
   }
+}
+
+/**
+ * Find the first sensitive path token in argument strings. Shell punctuation
+ * and option prefixes are stripped so `cat ~/.ssh/id_rsa` and
+ * `--env-file=.env` both surface their sensitive token.
+ */
+function firstSensitiveToken(strings, allowPatterns, sensitivePatterns) {
+  for (const token of pathTokens(strings)) {
+    if (matchesAnyPath(token, allowPatterns)) continue
+    if (matchesAnyPath(token, sensitivePatterns)) return token
+  }
   return undefined
+}
+
+/** Whether any argument token references a masking-exempt path. */
+function isMaskExempt(strings, maskAllowPatterns) {
+  for (const token of pathTokens(strings)) {
+    if (matchesAnyPath(token, maskAllowPatterns)) return true
+  }
+  return false
 }
 
 /** Replace every recognized secret in one text with a redaction marker. */
@@ -386,6 +408,7 @@ export function apply(ctx, config) {
   const secretPatterns = compileSecretPatterns(cfg)
   const sensitivePatterns = compilePaths(cfg.sensitivePaths)
   const allowPatterns = compilePaths(cfg.allowPaths)
+  const maskAllowPatterns = compilePaths(cfg.maskAllowPaths)
 
   if (cfg.readGuard !== 'off') {
     ctx.on('tools/pre-execute', async (exec, next) => {
@@ -398,7 +421,7 @@ export function apply(ctx, config) {
         && ctx.approval.overrideOf(exec.agent.session) === 'never'
       if (neverPolicy && cfg.neverPolicyAction === 'allow') return next()
 
-      const token = findSensitiveToken(collectStrings(exec.arguments), allowPatterns, sensitivePatterns)
+      const token = firstSensitiveToken(collectStrings(exec.arguments), allowPatterns, sensitivePatterns)
       if (token === undefined) return next()
 
       if (cfg.readGuard === 'deny' || neverPolicy) {
@@ -413,6 +436,11 @@ export function apply(ctx, config) {
   if (cfg.masking) {
     ctx.on('tools/execute', async (exec, next) => {
       const result = await next()
+      // A call referencing an exempt path keeps its real values; the read
+      // guard above still decides whether the call may run at all.
+      if (maskAllowPatterns.length > 0 && isMaskExempt(collectStrings(exec.arguments), maskAllowPatterns)) {
+        return result
+      }
       return maskResult(result, secretPatterns)
     })
 

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Secret firewall",
-    "description": "Masks API keys, tokens, and private keys in tool results and in messages entering each step, and asks before tools read sensitive files such as .env or id_rsa. Configure the guard action, path patterns, and extra secret patterns in the plugin's config.",
+    "description": "Masks API keys, tokens, and private keys in tool results and in messages entering each step, and asks before tools read sensitive files such as .env or id_rsa. Paths listed in maskAllowPaths keep their real values in tool results; the guard action, path patterns, and extra secret patterns are configurable.",
     "detail": "docs/DETAIL.md"
   }
 }
