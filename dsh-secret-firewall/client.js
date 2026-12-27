@@ -118,11 +118,30 @@ window.__ModuleLoader__.load({
       };
       const t = (key) => lang()[key] ?? EN[key];
 
-      const settings = () => ctx.remote?.settings;
-      const describeOnce = async () => {
-        const response = await settings().describe();
-        if (!response.ok) throw new Error(response.error?.message ?? 'settings.describe failed');
-        return response.value;
+      /**
+       * Prefix-safe route URL: resolves against the page's own directory so a
+       * reverse-proxy deployment keeps the request under its prefix, and rides
+       * the paired-remote channel prefix when this page carries one.
+       */
+      const routeUrl = (path) => {
+        const prefix = globalThis.__DSH_REMOTE_CHANNEL_BOOT__ !== undefined ? 'remote/' : '';
+        return new URL(prefix + path.replace(/^\/+/, ''), new URL('.', document.baseURI));
+      };
+      const loadView = async () => {
+        const response = await fetch(routeUrl('secret-firewall/api/settings'));
+        const body = await response.json();
+        if (!response.ok || body.ok === false) throw new Error(body?.error?.message ?? `HTTP ${response.status}`);
+        return body.view;
+      };
+      const savePatch = async (patch, expectedRevision) => {
+        const response = await fetch(routeUrl('secret-firewall/api/settings'), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ patch, expectedRevision }),
+        });
+        const body = await response.json();
+        if (!response.ok || body.ok === false) throw new Error(body?.error?.message ?? `HTTP ${response.status}`);
+        return body.view;
       };
 
       /** Load, render, and save one namespace's volatile form. */
@@ -138,15 +157,9 @@ window.__ModuleLoader__.load({
 
         const refresh = useCallback(async () => {
           try {
-            const documentView = await describeOnce();
-            const row = documentView.namespaces.find((candidate) => candidate.ns === NS);
-            if (row === undefined) {
-              setFailed('missing');
-              setView(undefined);
-              return;
-            }
+            const row = await loadView();
             setFailed(null);
-            setView({ value: row.value ?? {}, revision: row.revision, writable: documentView.writable !== false });
+            setView({ value: row.value ?? {}, revision: row.revision, writable: row.writable !== false });
           } catch (error) {
             setFailed('error');
             setError(error instanceof Error ? error.message : String(error));
@@ -154,10 +167,6 @@ window.__ModuleLoader__.load({
         }, []);
 
         useEffect(() => { void refresh(); }, [refresh]);
-        useEffect(() => {
-          if (typeof ctx.remote?.$on !== 'function') return undefined;
-          return ctx.remote.$on('settings/document-updated', () => { void refresh(); });
-        }, [refresh]);
 
         const value = view?.value ?? {};
 
@@ -167,9 +176,7 @@ window.__ModuleLoader__.load({
           setBusy(true);
           setError(null);
           try {
-            const response = await settings().update(NS, { [field]: nextValue }, current.revision);
-            if (!response.ok) throw new Error(response.error?.message ?? 'settings.update failed');
-            const row = response.value;
+            const row = await savePatch({ [field]: nextValue }, current.revision);
             setView({ value: row?.value ?? current.value, revision: row?.revision, writable: true });
             setSavedAt(Date.now());
             return true;
@@ -288,7 +295,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['remote', 'remote.settings', 'slots', 'locale'],
+      inject: ['slots', 'locale'],
       apply,
     };
   },

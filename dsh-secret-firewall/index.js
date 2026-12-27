@@ -107,6 +107,9 @@ const DENIED_ERROR_NAME = 'SecretFirewallDeniedError'
 /** Structured error code persisted for every final guard denial. */
 const DENIED_ERROR_CODE = 'SECRET_FIREWALL_DENIED'
 
+/** Settings namespace: this bundle's patch mounts the entry with this id. */
+const SETTINGS_NS = 'secret-firewall'
+
 /** Tools whose arguments the read guard tokenizes for sensitive paths. */
 const PATH_TOOLS = new Set(['read', 'bash', 'pwsh'])
 
@@ -504,4 +507,76 @@ export function apply(ctx, config) {
     // `startsRequestSeries`, for later listeners and the loop.
     return { ...decision, messages }
   }, { prepend: true })
+
+  // Settings page transport: an own authenticated HTTP route over the
+  // settings service. The client deliberately does NOT declare the
+  // `remote`/`remote.settings` injects — several client surfaces (the
+  // desktop shell among them) do not carry that service, and a failed
+  // inject deactivates the whole client module, taking the settings
+  // section with it.
+  ctx.inject(['settings', 'webServer'], (sctx) => {
+    const viewOf = () => {
+      const descriptor = sctx.settings.describe({ redactSecrets: true }).find((row) => row.ns === SETTINGS_NS)
+      if (descriptor === undefined) return undefined
+      return {
+        value: descriptor.value ?? {},
+        revision: descriptor.revision,
+        writable: sctx.settings.writable !== false,
+      }
+    }
+    const writeJson = (res, status, payload) => {
+      const body = JSON.stringify(payload)
+      res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body) })
+      res.end(body)
+    }
+    const readBody = (req, limit = 1024 * 1024) => new Promise((resolve, reject) => {
+      const chunks = []
+      let size = 0
+      req.on('data', (chunk) => {
+        size += chunk.length
+        if (size > limit) {
+          reject(new Error('payload too large'))
+          req.destroy()
+          return
+        }
+        chunks.push(chunk)
+      })
+      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+      req.on('error', reject)
+    })
+    sctx.effect(() => sctx.webServer.register({
+      auth: 'required',
+      kind: 'prefix',
+      path: '/secret-firewall/api',
+      handler: async (req, res) => {
+        const method = new URL(req.url ?? '/', 'http://dsh.internal').pathname
+          .slice('/secret-firewall/api/'.length)
+        try {
+          if (method === 'settings' && req.method === 'GET') {
+            const view = viewOf()
+            if (view === undefined) {
+              writeJson(res, 404, { ok: false, error: { message: `settings namespace "${SETTINGS_NS}" is not mounted` } })
+              return
+            }
+            writeJson(res, 200, { ok: true, view })
+            return
+          }
+          if (method === 'settings' && req.method === 'POST') {
+            const body = JSON.parse(await readBody(req))
+            const patch = body?.patch
+            if (patch === null || typeof patch !== 'object') {
+              writeJson(res, 400, { ok: false, error: { message: 'a patch object is required' } })
+              return
+            }
+            await sctx.settings.update(SETTINGS_NS, patch, typeof body.expectedRevision === 'number' ? body.expectedRevision : undefined)
+            writeJson(res, 200, { ok: true, view: viewOf() })
+            return
+          }
+          writeJson(res, 404, { ok: false, error: { message: 'unknown method' } })
+        } catch (error) {
+          writeJson(res, 400, { ok: false, error: { message: error instanceof Error ? error.message : String(error) } })
+        }
+      },
+    }), 'secret-firewall: settings route')
+  })
 }
