@@ -1,0 +1,14 @@
+# Never commit secret-shaped files, even test fixtures
+.env
+.env.local
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+
+# Smoke-test stub modules (run.mjs stays tracked)
+.smoke/node_modules/
+
+# Node / OS noise
+node_modules/
+.DS_Store

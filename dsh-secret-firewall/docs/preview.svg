@@ -1,0 +1,30 @@
+<svg width="640" height="300" viewBox="0 0 640 300" xmlns="http://www.w3.org/2000/svg">
+  <g fill="#5E8BC7" fill-rule="evenodd">
+    <path d="M320 28 L348 39 L348 60.5 C348 79.5 336.4 94.6 320 101.5 C303.6 94.6 292 79.5 292 60.5 L292 39 Z M312.4 58 a7.6 7.6 0 1 0 15.2 0 a7.6 7.6 0 1 0 -15.2 0 Z M320 69.6 L314.4 85 L325.6 85 Z"/>
+  </g>
+  <g>
+    <g fill="#A8B0BC" stroke="#4A5058" stroke-width="2">
+      <rect x="64" y="108" width="26" height="16" rx="4"/>
+      <rect x="98" y="108" width="26" height="16" rx="4"/>
+      <rect x="132" y="108" width="26" height="16" rx="4"/>
+      <rect x="166" y="108" width="26" height="16" rx="4"/>
+      <rect x="472" y="108" width="26" height="16" rx="4"/>
+      <rect x="506" y="108" width="26" height="16" rx="4"/>
+      <rect x="64" y="182" width="26" height="16" rx="4"/>
+      <rect x="98" y="182" width="26" height="16" rx="4"/>
+      <rect x="132" y="182" width="26" height="16" rx="4"/>
+      <rect x="472" y="182" width="26" height="16" rx="4"/>
+      <rect x="506" y="182" width="26" height="16" rx="4"/>
+      <rect x="540" y="182" width="26" height="16" rx="4"/>
+    </g>
+    <g fill="#C4574E" stroke="#8A3A34" stroke-width="2">
+      <rect x="208" y="108" width="248" height="16" rx="8"/>
+      <rect x="176" y="182" width="280" height="16" rx="8"/>
+    </g>
+    <g fill="#A8B0BC" stroke="#4A5058" stroke-width="2">
+      <rect x="64" y="256" width="26" height="16" rx="4"/>
+      <rect x="98" y="256" width="26" height="16" rx="4"/>
+    </g>
+    <rect fill="none" stroke="#C4574E" stroke-width="2" stroke-dasharray="6 5" x="176" y="252" width="290" height="24" rx="12"/>
+  </g>
+</svg>

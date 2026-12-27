@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict'
+const plugin = await import('./index.js')
+
+function makeCtx(config, approvalPolicy = undefined) {
+  const listeners = {}
+  const ctx = {
+    on(name, fn, opts) { (listeners[name] ??= []).push({ fn, opts }); return () => {} },
+    approval: { overrideOf: () => approvalPolicy },
+  }
+  plugin.apply(ctx, config)
+  return listeners
+}
+const call = (l, exec, next = async () => ({ isError: false, value: {}, content: [] })) => l[0].fn(exec, next)
+const agent = { session: {} }
+
+// 1. pre-execute: bash reading id_rsa -> ask
+let l = makeCtx({})
+let d = await call(l['tools/pre-execute'], { name: 'bash', arguments: { command: 'cat ~/.ssh/id_rsa' }, agent, signal: undefined }, async () => { throw new Error('should not dispatch') })
+assert.equal(d.kind, 'ask'); assert.match(d.reason, /id_rsa/); assert.ok(d.displayReason.zh && d.displayReason.en)
+
+// 2. allowlist passes through
+d = await call(l['tools/pre-execute'], { name: 'read', arguments: { file_path: '/p/.env.example' }, agent }, async () => 'dispatched')
+assert.equal(d, 'dispatched')
+
+// 3. run_code outer skipped
+d = await call(l['tools/pre-execute'], { name: 'run_code', arguments: { code: 'cat .env' }, agent }, async () => 'dispatched')
+assert.equal(d, 'dispatched')
+
+// 4. never policy + allow action -> pass
+l = makeCtx({}, 'never')
+d = await call(l['tools/pre-execute'], { name: 'read', arguments: { file_path: '/p/.env' }, agent }, async () => 'dispatched')
+assert.equal(d, 'dispatched')
+
+// 5. never policy + deny action -> deny
+l = makeCtx({ neverPolicyAction: 'deny' }, 'never')
+d = await call(l['tools/pre-execute'], { name: 'read', arguments: { file_path: '/p/.env' }, agent }, async () => 'dispatched')
+assert.equal(d.kind, 'deny'); assert.equal(d.info.code, 'SECRET_FIREWALL_DENIED')
+
+// 6. readGuard=deny
+l = makeCtx({ readGuard: 'deny' })
+d = await call(l['tools/pre-execute'], { name: 'bash', arguments: { command: 'echo --env-file=.env' }, agent }, async () => 'dispatched')
+assert.equal(d.kind, 'deny')
+
+// 7. masking masks content text
+l = makeCtx({})
+const secretResult = {
+  isError: false,
+  value: { env: 'OPENAI_API_KEY=supersecretvalue12345678' },
+  content: [{ type: 'text', text: 'Bearer abcdefghijklmnopqrstuvwxyz123456' }],
+}
+const masked = await call(l['tools/execute'], { name: 'bash', arguments: {}, agent }, async () => secretResult)
+assert.equal(masked.content[0].text, 'Bearer [REDACTED:bearer-token]')
+assert.equal(masked.value.env, 'OPENAI_API_KEY=[REDACTED:env-secret]')
+// original result object untouched (frozen safety)
+assert.match(secretResult.value.env, /supersecret/)
+
+// 8. unchanged result keeps reference
+const clean = { isError: false, value: { n: 1 }, content: [{ type: 'text', text: 'hello world' }] }
+assert.equal(await call(l['tools/execute'], { name: 'read', arguments: {}, agent }, async () => clean), clean)
+
+// 9. more pattern kinds
+const multi = 'key sk-abcdef0123456789abcdef12, tok ghp_' + 'A'.repeat(36) + ', google AIza' + ('0123456789abcdefghij' + '0123456789abcde') + ', jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c'
+const m2 = await call(l['tools/execute'], { name: 'bash', arguments: {}, agent }, async () => ({ isError: false, value: {}, content: [{ type: 'text', text: multi }] }))
+const out = m2.content[0].text
+assert.match(out, /\[REDACTED:api-key\]/)
+assert.match(out, /\[REDACTED:github-token\]/)
+assert.match(out, /\[REDACTED:google-api-key\]/)
+assert.match(out, /\[REDACTED:jwt\]/)
+assert.doesNotMatch(out, /ghp_|AIza|eyJ|sk-/)
+
+// 10. private key block
+const pem = '-----BEGIN RSA PRIVATE KEY-----\nMIIB\nabc\n-----END RSA PRIVATE KEY-----'
+const m3 = await call(l['tools/execute'], { name: 'bash', arguments: {}, agent }, async () => ({ isError: false, value: {}, content: [{ type: 'text', text: pem }] }))
+assert.equal(m3.content[0].text, '[REDACTED:private-key]')
+
+// 11. masking disabled -> listener not registered
+l = makeCtx({ masking: false })
+assert.equal(l['tools/execute'], undefined); assert.equal(l['tools/ptc-dispatch-log'], undefined)
+
+// 12. ptc-dispatch-log mask
+l = makeCtx({})
+const blocks = await l['tools/ptc-dispatch-log'][0].fn({}, async () => [{ type: 'text', text: 'PASSWORD: hunter2hunter2hunter2' }])
+assert.match(blocks[0].text, /\[REDACTED:env-secret\]/)
+
+// 13. grep-style env scan still gated for bash tokens
+d = await call(l['tools/pre-execute'], { name: 'bash', arguments: { command: 'export $(cat .env | xargs)' }, agent }, async () => 'dispatched')
+assert.equal(d.kind, 'ask')
+
+console.log('all smoke tests passed')
