@@ -1,6 +1,6 @@
 {
   "name": "dsh-secret-firewall",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Masks API keys, tokens, and private keys in tool results, and confirms before tools read sensitive files such as .env or id_rsa. Ships its own settings page.",
   "license": "MIT",
   "author": "printfCYQ <459987870@qq.com>",
