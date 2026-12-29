@@ -1,7 +1,7 @@
 /** Host half of dsh-code-lens: the settings namespace the client mirror reads. */
 import z from '@deepseek-ai/schemastery'
 
-/** Cordis plugin name; also the settings namespace the client reads via configForms. */
+/** Cordis plugin name. The settings namespace the client reads via configForms is the PATCH INSERT ID (dsh-code-lens), not this name. */
 export const name = 'code-lens'
 
 /**

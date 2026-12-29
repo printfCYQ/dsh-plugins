@@ -25,7 +25,7 @@
 
 - **V1** 折叠（已发布 0.1.0）
 - **V2** meta 信息条、CSS 行号 + 开关（已发布 0.2.0）
-- **V3** 偏好设置（当前 0.3.0）：Host 半区只声明 `name + volatile Config`（命名空间 `code-lens`），客户端经 `configForms` 镜像读写、在通用 → 显示组挂三行；settings 服务缺席时全部回退内建默认值
+- **V3** 偏好设置（当前 0.3.0）：Host 半区只声明 `volatile Config`（命名空间 = 补丁 insert id `dsh-code-lens`），客户端经 `configForms` 镜像读写、在通用 → 显示组挂三行；settings 服务缺席时全部回退内建默认值
 - **V3** 阈值与排除语言可配置（configForms / Host Config 路线按验证结果落定）
 - **V4** 候选：assistant-actions "复制为 fence"、代码块全屏查看
 

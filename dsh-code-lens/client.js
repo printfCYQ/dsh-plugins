@@ -8,6 +8,13 @@ window.__ModuleLoader__.load({
     /** Locale namespace for the layer's visible text. */
     const NS = 'code-lens';
 
+    /**
+     * Settings namespace: the settings service projects each mounted entry
+     * under its loader entry id (dsh-settings `ns: entry.options.id`), which
+     * is the cordis.patch.yml insert id — NOT the plugin's name export.
+     */
+    const SETTINGS_NS = 'dsh-code-lens';
+
     const zh = {
       'fold.expand': '展开全部（{lines} 行）',
       'fold.collapse': '收起',
@@ -290,12 +297,12 @@ window.__ModuleLoader__.load({
         // the whole client module, so this rides a runtime ctx.inject.
         const settingsWire = { form: undefined };
         ctx.inject?.(['configForms'], (configForms) => {
-          settingsWire.form = configForms.get(NS);
+          settingsWire.form = configForms.get(SETTINGS_NS);
           const form = settingsWire.form;
           const setField = (field) => (value) => { void form.set(field, value) };
           // The settings rows only exist while the Host serves the namespace.
           const disposers = [];
-          configForms.whileServed([NS], () => {
+          configForms.whileServed([SETTINGS_NS], () => {
             disposers.push(ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
               name: 'settings.general.group.display.item', id: 'code-lens-threshold', order: 40, locale: NS,
               inject: () => ({ hooks: { codeLens: form }, setThreshold: setField('thresholdLines') }),

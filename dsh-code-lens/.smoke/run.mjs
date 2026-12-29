@@ -120,7 +120,7 @@ mod.apply({
     register(def, comp) { registrations.push({ def, comp }) },
   },
 })
-assert.deepEqual(getCalls, ['code-lens'], 'the client mirrors exactly the code-lens namespace')
+assert.deepEqual(getCalls, ['dsh-code-lens'], 'the client mirrors the loader-entry-id namespace')
 
 const fence = registrations.find(({ def }) => def.id === 'dsh-code-lens/wrap')
 assert.ok(fence, 'fence layer registered')
@@ -130,7 +130,7 @@ assert.equal(fence.def.locale, 'code-lens')
 assert.deepEqual(fence.def.inject(), { hooks: { codeLens: fakeForm } }, 'fence layer receives the live form')
 
 assert.equal(whileServedCalls.length, 1)
-assert.deepEqual(whileServedCalls[0].namespaces, ['code-lens'])
+assert.deepEqual(whileServedCalls[0].namespaces, ['dsh-code-lens'])
 const rows = registrations.filter(({ def }) => def.name === 'settings.general.group.display.item')
 assert.deepEqual(rows.map(({ def }) => def.id), ['code-lens-threshold', 'code-lens-gutter', 'code-lens-excluded'])
 assert.deepEqual(rows.map(({ def }) => def.order), [40, 41, 42])
