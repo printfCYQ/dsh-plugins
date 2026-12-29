@@ -17,3 +17,4 @@ draft_*/
 # Node / OS noise
 node_modules/
 .DS_Store
+dsh-code-lens/.smoke/host.copy.mjs

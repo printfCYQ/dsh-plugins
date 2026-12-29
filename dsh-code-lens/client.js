@@ -12,11 +12,27 @@ window.__ModuleLoader__.load({
       'fold.expand': '展开全部（{lines} 行）',
       'fold.collapse': '收起',
       'linenumbers': '行号',
+      'settings.threshold.title': '折叠阈值',
+      'settings.threshold.desc': '超过该行数的已完结代码块收拢',
+      'settings.threshold.option': '{lines} 行',
+      'settings.gutter.title': '默认行号',
+      'settings.gutter.desc': '展开长代码块时默认显示行号沟槽',
+      'settings.excluded.title': '排除语言',
+      'settings.excluded.desc': '这些语言的代码块永不折叠（逗号分隔）',
+      'settings.excluded.placeholder': '如 ts, python',
     };
     const en = {
       'fold.expand': 'Expand all ({lines} lines)',
       'fold.collapse': 'Collapse',
       'linenumbers': 'Line numbers',
+      'settings.threshold.title': 'Fold threshold',
+      'settings.threshold.desc': 'Settled blocks beyond this line count fold',
+      'settings.threshold.option': '{lines} lines',
+      'settings.gutter.title': 'Line numbers by default',
+      'settings.gutter.desc': 'Show the gutter when a folded block expands',
+      'settings.excluded.title': 'Excluded languages',
+      'settings.excluded.desc': 'Blocks in these languages never fold (comma-separated)',
+      'settings.excluded.placeholder': 'e.g. ts, python',
     };
 
     /**
@@ -32,6 +48,26 @@ window.__ModuleLoader__.load({
     /** Settled blocks with more lines than this fold. */
     const DEFAULT_THRESHOLD_LINES = 40;
 
+    /** Built-in defaults, used whenever the settings namespace is not served. */
+    const DEFAULTS = { thresholdLines: DEFAULT_THRESHOLD_LINES, gutterDefault: false, excludedLangs: [] };
+
+    /** A constant hook stand-in so the layer stays callable without the settings wiring. */
+    const NO_SETTINGS_HOOK = (select) => select(undefined);
+
+    /** Normalize one configForms snapshot into the decision config, defaults filling every gap. */
+    function snapConfig(snap) {
+      const value = snap !== undefined && snap !== null && snap.status === 'ready' ? snap.value : undefined;
+      return {
+        thresholdLines: typeof value?.thresholdLines === 'number' && value.thresholdLines > 0
+          ? value.thresholdLines
+          : DEFAULTS.thresholdLines,
+        gutterDefault: value?.gutterDefault === true,
+        excludedLangs: Array.isArray(value?.excludedLangs)
+          ? value.excludedLangs.filter((item) => typeof item === 'string' && item !== '')
+          : DEFAULTS.excludedLangs,
+      };
+    }
+
     /** Visible line count of one fence body. The slot contract strips the closing newline; trim defensively anyway. */
     function countLines(code) {
       if (typeof code !== 'string' || code === '') return 0;
@@ -42,8 +78,6 @@ window.__ModuleLoader__.load({
     /**
      * Resolve the meta chip text for one fence: a `title=...` word wins
      * (quotes stripped), otherwise the info string's remainder shows as-is.
-     * @param {string | undefined} meta - the fence meta, as the author wrote it.
-     * @returns {string | undefined} the chip text, or undefined for no meta.
      */
     function parseMeta(meta) {
       if (typeof meta !== 'string' || meta.trim() === '') return undefined;
@@ -56,19 +90,16 @@ window.__ModuleLoader__.load({
      * Pure enhancement decision for one fence. A streaming document never
      * folds (the block keeps growing); a non-code language never folds (the
      * host's math/action-card layers replace the body); everything else folds
-     * once the document settles past the threshold. The meta chip applies
-     * regardless of folding whenever the author wrote a meta string.
-     * @param {{ lang?: string, code?: string, streaming?: boolean, meta?: string }} fence - the slot's owner props.
-     * @param {{ thresholdLines?: number, excludedLangs?: string[] }} [config] - smoke and future-config overrides.
-     * @returns {{ fold: boolean, lineCount: number, gutter: boolean, metaChip: string | undefined }}
+     * once the document settles past the configured threshold. The meta chip
+     * applies regardless of folding whenever the author wrote a meta string.
      */
     function planLens(fence, config = {}) {
       const { lang, code, streaming, meta } = fence ?? {};
       const threshold = typeof config.thresholdLines === 'number' && config.thresholdLines > 0
         ? config.thresholdLines
-        : DEFAULT_THRESHOLD_LINES;
+        : DEFAULTS.thresholdLines;
       const excluded = Array.isArray(config.excludedLangs) && config.excludedLangs.length > 0
-        ? new Set(config.excludedLangs)
+        ? new Set(config.excludedLangs.map((item) => String(item).toLowerCase()))
         : EXCLUDED_LANGS;
       const lineCount = countLines(code);
       const language = typeof lang === 'string' && lang !== '' ? String(lang).toLowerCase() : undefined;
@@ -106,6 +137,17 @@ window.__ModuleLoader__.load({
       '.cl-linenum .cl-body :where(pre) code { display: block; counter-reset: source-line; }',
       '.cl-linenum .cl-body :where(pre) code > .line { position: relative; display: block; min-height: 1lh; padding-inline-start: calc(var(--cl-ln-width, 3ch) + 12px); counter-increment: source-line; white-space: var(--dsl-code-block-line-white-space, pre-wrap); }',
       '.cl-linenum .cl-body :where(pre) code > .line::before { content: counter(source-line); position: absolute; inset-inline-start: 0; width: var(--cl-ln-width, 3ch); text-align: end; color: var(--dsw-alias-label-tertiary); user-select: none; }',
+      '.cl-pref-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; }',
+      '.cl-pref-text { min-width: 0; }',
+      '.cl-pref-title { font-weight: 600; }',
+      '.cl-pref-desc { color: var(--dsw-alias-label-secondary); font-size: 12px; margin-top: 2px; }',
+      '.cl-pref-select { font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 4px 8px; cursor: pointer; }',
+      '.cl-pref-input { font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 4px 8px; width: 200px; }',
+      '.cl-pref-input:focus { outline: none; border-color: var(--dsw-alias-brand-primary); }',
+      '.cl-switch { flex: none; width: 38px; height: 22px; border-radius: 11px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); position: relative; cursor: pointer; padding: 0; }',
+      '.cl-switch[aria-checked="true"] { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }',
+      '.cl-switch-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--dsw-alias-bg-base); transition: left .15s ease; }',
+      '.cl-switch[aria-checked="true"] .cl-switch-knob { left: 18px; }',
     ].join('\n');
 
     /**
@@ -113,22 +155,31 @@ window.__ModuleLoader__.load({
      * fence with nothing to show renders the host's block untouched — the
      * layer adds no DOM at all. Enhancements wrap the host block exactly
      * once inside their own containers; the content stays in the DOM
-     * (findable, copyable) in every state.
+     * (findable, copyable) in every state. The settings hook arrives through
+     * the slot's InjectFace; without the settings wiring the built-in
+     * defaults apply.
      */
     function CodeLensLayer(props) {
-      const { lang, code, streaming, children, t } = props;
+      const { lang, code, streaming, children, t, useCodeLens } = props;
+      const snap = (useCodeLens ?? NO_SETTINGS_HOOK)((snapshot) => snapshot);
+      const cfg = snapConfig(snap);
       const [expanded, setExpanded] = useState(false);
-      const [gutterOn, setGutterOn] = useState(false);
+      const [gutterOn, setGutterOn] = useState(() => cfg.gutterDefault === true);
       const bodyId = useId();
-      const plan = planLens(props);
+      const plan = planLens({ lang, code, streaming, meta: props.meta }, {
+        thresholdLines: cfg.thresholdLines,
+        excludedLangs: cfg.excludedLangs,
+      });
       if (!plan.fold && plan.metaChip === undefined) return children ?? null;
       const folded = plan.fold && !expanded;
+      const gutterActive = gutterOn && plan.gutter;
+      if (gutterOn && !plan.gutter) setGutterOn(false);
       const label = typeof t === 'function'
         ? (folded ? t('fold.expand', { lines: plan.lineCount }) : t('fold.collapse'))
         : (folded ? `Expand all (${plan.lineCount} lines)` : 'Collapse');
       const gutterLabel = typeof t === 'function' ? t('linenumbers') : 'Line numbers';
       const wrapperProps = {
-        className: 'cl-wrap' + (gutterOn && plan.gutter ? ' cl-linenum' : ''),
+        className: 'cl-wrap' + (gutterActive ? ' cl-linenum' : ''),
         'data-cl-folded': folded || undefined,
         style: { '--cl-ln-width': `${Math.max(2, String(plan.lineCount).length)}ch` },
       };
@@ -153,7 +204,7 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button',
             className: 'cl-toggle',
-            'aria-pressed': gutterOn,
+            'aria-pressed': gutterActive,
             onClick: () => setGutterOn((value) => !value),
           }, gutterLabel),
           h('button', {
@@ -168,15 +219,106 @@ window.__ModuleLoader__.load({
       return h('div', wrapperProps, children_);
     }
 
+    /** Two-column preference row shell shared by the three settings rows. */
+    function prefRow(title, description, control) {
+      return h('div', { className: 'cl-pref-row' },
+        h('div', { className: 'cl-pref-text' },
+          h('div', { className: 'cl-pref-title' }, title),
+          h('div', { className: 'cl-pref-desc' }, description)),
+        control);
+    }
+
+    /** Settings → General → Display: the fold threshold selector. */
+    function ThresholdRow({ useCodeLens, setThreshold, t }) {
+      const snap = (useCodeLens ?? NO_SETTINGS_HOOK)((snapshot) => snapshot);
+      const cfg = snapConfig(snap);
+      const options = [20, 40, 60, 80];
+      return prefRow(
+        t('settings.threshold.title'), t('settings.threshold.desc'),
+        h('select', {
+          className: 'cl-pref-select',
+          value: String(options.includes(cfg.thresholdLines) ? cfg.thresholdLines : 40),
+          onChange: (event) => setThreshold(Number(event.target.value)),
+          'aria-label': t('settings.threshold.title'),
+        }, options.map((lines) => h('option', { key: lines, value: String(lines) }, t('settings.threshold.option', { lines })))),
+      );
+    }
+
+    /** Settings → General → Display: the default gutter switch. */
+    function GutterDefaultRow({ useCodeLens, setGutterDefault, t }) {
+      const snap = (useCodeLens ?? NO_SETTINGS_HOOK)((snapshot) => snapshot);
+      const on = snapConfig(snap).gutterDefault;
+      return prefRow(
+        t('settings.gutter.title'), t('settings.gutter.desc'),
+        h('button', {
+          type: 'button', className: 'cl-switch', role: 'switch', 'aria-checked': on,
+          'aria-label': t('settings.gutter.title'),
+          onClick: () => setGutterDefault(!on),
+        }, h('span', { className: 'cl-switch-knob' })),
+      );
+    }
+
+    /** Settings → General → Display: the excluded-language input. */
+    function ExcludedLangsRow({ useCodeLens, setExcludedLangs, t }) {
+      const snap = (useCodeLens ?? NO_SETTINGS_HOOK)((snapshot) => snapshot);
+      const langs = snapConfig(snap).excludedLangs;
+      const [draft, setDraft] = useState(langs.join(', '));
+      const commit = () => {
+        const next = draft.split(/[,\s]+/).map((item) => item.trim().toLowerCase()).filter((item) => item !== '');
+        if (JSON.stringify(next) !== JSON.stringify(langs)) setExcludedLangs(next);
+      };
+      return prefRow(
+        t('settings.excluded.title'), t('settings.excluded.desc'),
+        h('input', {
+          className: 'cl-pref-input', value: draft, spellCheck: false,
+          placeholder: t('settings.excluded.placeholder'),
+          'aria-label': t('settings.excluded.title'),
+          onChange: (event) => setDraft(event.target.value),
+          onBlur: commit,
+          onKeyDown: (event) => { if (event.key === 'Enter') commit(); },
+        }),
+      );
+    }
+
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'code-lens: dictionaries');
+        // Optional settings wiring: when the settings provider (and its
+        // configForms service) is absent, the lens keeps working with the
+        // built-in defaults — a failed module-level inject would deactivate
+        // the whole client module, so this rides a runtime ctx.inject.
+        const settingsWire = { form: undefined };
+        ctx.inject?.(['configForms'], (configForms) => {
+          settingsWire.form = configForms.get(NS);
+          const form = settingsWire.form;
+          const setField = (field) => (value) => { void form.set(field, value) };
+          // The settings rows only exist while the Host serves the namespace.
+          const disposers = [];
+          configForms.whileServed([NS], () => {
+            disposers.push(ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
+              name: 'settings.general.group.display.item', id: 'code-lens-threshold', order: 40, locale: NS,
+              inject: () => ({ hooks: { codeLens: form }, setThreshold: setField('thresholdLines') }),
+            }, ThresholdRow)));
+            disposers.push(ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
+              name: 'settings.general.group.display.item', id: 'code-lens-gutter', order: 41, locale: NS,
+              inject: () => ({ hooks: { codeLens: form }, setGutterDefault: setField('gutterDefault') }),
+            }, GutterDefaultRow)));
+            disposers.push(ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
+              name: 'settings.general.group.display.item', id: 'code-lens-excluded', order: 42, locale: NS,
+              inject: () => ({ hooks: { codeLens: form }, setExcludedLangs: setField('excludedLangs') }),
+            }, ExcludedLangsRow)));
+            return () => disposers.forEach((dispose) => dispose());
+          });
+        });
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
           name: 'conversation.chat.markdown.fence',
           id: 'dsh-code-lens/wrap',
           order: -10,
           locale: NS,
+          inject: () => (settingsWire.form === undefined
+            ? undefined
+            : { hooks: { codeLens: settingsWire.form } }),
         }, CodeLensLayer));
       },
       /** Harness-only exports: the smoke suite pins the decision matrix and constants. The loader reads only inject/apply. */
@@ -184,6 +326,7 @@ window.__ModuleLoader__.load({
         planLens,
         countLines,
         parseMeta,
+        snapConfig,
         EXCLUDED_LANGS: [...EXCLUDED_LANGS],
         NO_GUTTER_LANGS: [...NO_GUTTER_LANGS],
         DEFAULT_THRESHOLD_LINES,
