@@ -1,6 +1,6 @@
 {
   "name": "dsh-code-lens",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Adds a lens around chat Markdown code fences: folds long blocks, surfaces fence meta, and adds line numbers on demand. Pure client plugin; the host's code rendering stays untouched.",
   "license": "MIT",
   "author": "printfCYQ <459987870@qq.com>",

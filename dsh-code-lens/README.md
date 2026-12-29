@@ -23,14 +23,16 @@ dsh plugin --profile <your profile> add dsh-code-lens@latest
 | Feature | Rule |
 |---|---|
 | Folding | Blocks longer than 40 lines fold once the document settles; streaming blocks never fold |
+| Meta chip | A `title=...` in the fence info string surfaces as a chip above the block; any other meta shows verbatim |
+| Line numbers | A toggle in the expanded block's action row; the gutter is pure CSS (copied text never contains numbers); `diff`/`patch` blocks have no gutter entry |
 | Excluded languages | `math` (renders as a formula) and `action-card` (host interactive cards) are never wrapped |
 | Zero-intrusion default | A block the lens does not enhance renders exactly the host's DOM — the layer adds nothing |
 | Rendering | Folding clips with `max-height` (content stays findable and copyable), never unmounts the host's block |
 
 ## Roadmap
 
-- V1 — folding (this release)
-- V2 — fence meta chip, CSS line numbers with a per-block toggle
+- V1 — folding (released, 0.1.0)
+- V2 — fence meta chip, CSS line numbers with a per-block toggle (this release)
 - V3 — configurable threshold and language exclusions
 - V4 — assistant-message actions (candidate)
 
