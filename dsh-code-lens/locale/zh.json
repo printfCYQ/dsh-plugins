@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "代码镜头",
+    "description": "折叠会话中的超长代码块、展示 fence meta、按需行号；宿主的代码渲染保持原样。",
+    "detail": "docs/DETAIL.md"
+  }
+}

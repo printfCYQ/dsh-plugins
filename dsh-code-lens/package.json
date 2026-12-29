@@ -1,0 +1,56 @@
+{
+  "name": "dsh-code-lens",
+  "version": "0.1.0",
+  "description": "Adds a lens around chat Markdown code fences: folds long blocks, surfaces fence meta, and adds line numbers on demand. Pure client plugin; the host's code rendering stays untouched.",
+  "license": "MIT",
+  "author": "printfCYQ <459987870@qq.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/printfCYQ/dsh-secret-firewall.git",
+    "directory": "dsh-code-lens"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "ui",
+    "code-block",
+    "fence",
+    "collapse"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": "^0.4.0-rc.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-locale"
+      ]
+    }
+  }
+}
