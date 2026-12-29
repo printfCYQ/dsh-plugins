@@ -2,23 +2,18 @@ window.__ModuleLoader__.load({
   id: 'dsh-code-lens',
   factory(require) {
     const React = require('react');
-    const { useState, useId } = React;
+    const { useState, useId, useSyncExternalStore } = React;
     const h = React.createElement;
 
     /** Locale namespace for the layer's visible text. */
     const NS = 'code-lens';
 
-    /**
-     * Settings namespace: the settings service projects each mounted entry
-     * under its loader entry id (dsh-settings `ns: entry.options.id`), which
-     * is the cordis.patch.yml insert id — NOT the plugin's name export.
-     */
-    const SETTINGS_NS = 'dsh-code-lens';
-
     const zh = {
       'fold.expand': '展开全部（{lines} 行）',
       'fold.collapse': '收起',
       'linenumbers': '行号',
+      'settings.unavailable': '设置服务不可达，请改在 profile patch 中编辑。',
+      'settings.readOnly': '设置服务当前不接受写入。',
       'settings.threshold.title': '折叠阈值',
       'settings.threshold.desc': '超过该行数的已完结代码块收拢',
       'settings.threshold.option': '{lines} 行',
@@ -32,6 +27,8 @@ window.__ModuleLoader__.load({
       'fold.expand': 'Expand all ({lines} lines)',
       'fold.collapse': 'Collapse',
       'linenumbers': 'Line numbers',
+      'settings.unavailable': 'The settings service is not reachable; edit the profile patch instead.',
+      'settings.readOnly': 'The settings service is not accepting writes right now.',
       'settings.threshold.title': 'Fold threshold',
       'settings.threshold.desc': 'Settled blocks beyond this line count fold',
       'settings.threshold.option': '{lines} lines',
@@ -55,13 +52,75 @@ window.__ModuleLoader__.load({
     /** Settled blocks with more lines than this fold. */
     const DEFAULT_THRESHOLD_LINES = 40;
 
-    /** Built-in defaults, used whenever the settings namespace is not served. */
+    /** Built-in defaults, used whenever the settings route is unreachable. */
     const DEFAULTS = { thresholdLines: DEFAULT_THRESHOLD_LINES, gutterDefault: false, excludedLangs: [] };
 
-    /** A constant hook stand-in so the layer stays callable without the settings wiring. */
-    const NO_SETTINGS_HOOK = (select) => select(undefined);
+    /**
+     * Prefix-safe route URL: resolves against the page's own directory so a
+     * reverse-proxy deployment keeps the request under its prefix, and rides
+     * the paired-remote channel prefix when this page carries one.
+     */
+    function routeUrl(path) {
+      const prefix = globalThis.__DSH_REMOTE_CHANNEL_BOOT__ !== undefined ? 'remote/' : '';
+      return new URL(prefix + path.replace(/^\/+/, ''), new URL('.', document.baseURI));
+    }
 
-    /** Normalize one configForms snapshot into the decision config, defaults filling every gap. */
+    /** Module-level settings snapshot shared by the lens layer and the settings rows. */
+    const settingsStore = {
+      snapshot: { status: 'loading', value: undefined, revision: undefined, writable: false },
+      listeners: new Set(),
+      update(next) {
+        settingsStore.snapshot = next;
+        for (const listener of settingsStore.listeners) listener();
+      },
+      subscribe(listener) {
+        settingsStore.listeners.add(listener);
+        return () => settingsStore.listeners.delete(listener);
+      },
+      getSnapshot() { return settingsStore.snapshot; },
+    };
+
+    /** Load the settings view through the plugin's own authenticated route. */
+    async function loadSettings() {
+      try {
+        const response = await fetch(routeUrl('code-lens/api/settings'));
+        const body = await response.json();
+        if (!response.ok || body.ok === false) throw new Error(body?.error?.message ?? `HTTP ${response.status}`);
+        settingsStore.update({
+          status: 'ready',
+          value: body.view.value ?? {},
+          revision: body.view.revision,
+          writable: body.view.writable !== false,
+        });
+      } catch (_unreachable) {
+        settingsStore.update({ status: 'unavailable', value: undefined, revision: undefined, writable: false });
+      }
+    }
+
+    /** Save one field patch through the plugin's own authenticated route. */
+    async function saveSetting(field, value, expectedRevision) {
+      try {
+        const response = await fetch(routeUrl('code-lens/api/settings'), {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ patch: { [field]: value }, expectedRevision }),
+        });
+        const body = await response.json();
+        if (!response.ok || body.ok === false) throw new Error(body?.error?.message ?? `HTTP ${response.status}`);
+        settingsStore.update({
+          status: 'ready',
+          value: body.view.value ?? {},
+          revision: body.view.revision,
+          writable: true,
+        });
+        return true;
+      } catch (_failed) {
+        void loadSettings();
+        return false;
+      }
+    }
+
+    /** Normalize one settings snapshot into the decision config, defaults filling every gap. */
     function snapConfig(snap) {
       const value = snap !== undefined && snap !== null && snap.status === 'ready' ? snap.value : undefined;
       return {
@@ -155,6 +214,7 @@ window.__ModuleLoader__.load({
       '.cl-switch[aria-checked="true"] { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }',
       '.cl-switch-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--dsw-alias-bg-base); transition: left .15s ease; }',
       '.cl-switch[aria-checked="true"] .cl-switch-knob { left: 18px; }',
+      '.cl-pref-note { color: var(--dsw-alias-label-secondary); font-size: 12px; margin-top: 8px; }',
     ].join('\n');
 
     /**
@@ -162,13 +222,12 @@ window.__ModuleLoader__.load({
      * fence with nothing to show renders the host's block untouched — the
      * layer adds no DOM at all. Enhancements wrap the host block exactly
      * once inside their own containers; the content stays in the DOM
-     * (findable, copyable) in every state. The settings hook arrives through
-     * the slot's InjectFace; without the settings wiring the built-in
-     * defaults apply.
+     * (findable, copyable) in every state. Settings ride the shared snapshot
+     * store; an unreachable route falls back to the built-in defaults.
      */
     function CodeLensLayer(props) {
-      const { lang, code, streaming, children, t, useCodeLens } = props;
-      const snap = (useCodeLens ?? NO_SETTINGS_HOOK)((snapshot) => snapshot);
+      const { lang, code, streaming, children, t } = props;
+      const snap = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot);
       const cfg = snapConfig(snap);
       const [expanded, setExpanded] = useState(false);
       const [gutterOn, setGutterOn] = useState(() => cfg.gutterDefault === true);
@@ -236,8 +295,8 @@ window.__ModuleLoader__.load({
     }
 
     /** Settings → General → Display: the fold threshold selector. */
-    function ThresholdRow({ useCodeLens, setThreshold, t }) {
-      const snap = (useCodeLens ?? NO_SETTINGS_HOOK)((snapshot) => snapshot);
+    function ThresholdRow({ t }) {
+      const snap = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot);
       const cfg = snapConfig(snap);
       const options = [20, 40, 60, 80];
       return prefRow(
@@ -245,40 +304,43 @@ window.__ModuleLoader__.load({
         h('select', {
           className: 'cl-pref-select',
           value: String(options.includes(cfg.thresholdLines) ? cfg.thresholdLines : 40),
-          onChange: (event) => setThreshold(Number(event.target.value)),
+          disabled: snap.writable !== true,
+          onChange: (event) => { void saveSetting('thresholdLines', Number(event.target.value), snap.revision) },
           'aria-label': t('settings.threshold.title'),
-        }, options.map((lines) => h('option', { key: lines, value: String(lines) }, t('settings.threshold.option', { lines })))),
+        }, options.map((count) => h('option', { key: count, value: String(count) }, t('settings.threshold.option', { lines: count })))),
       );
     }
 
     /** Settings → General → Display: the default gutter switch. */
-    function GutterDefaultRow({ useCodeLens, setGutterDefault, t }) {
-      const snap = (useCodeLens ?? NO_SETTINGS_HOOK)((snapshot) => snapshot);
+    function GutterDefaultRow({ t }) {
+      const snap = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot);
       const on = snapConfig(snap).gutterDefault;
       return prefRow(
         t('settings.gutter.title'), t('settings.gutter.desc'),
         h('button', {
           type: 'button', className: 'cl-switch', role: 'switch', 'aria-checked': on,
-          'aria-label': t('settings.gutter.title'),
-          onClick: () => setGutterDefault(!on),
+          'aria-label': t('settings.gutter.title'), disabled: snap.writable !== true,
+          onClick: () => { void saveSetting('gutterDefault', !on, snap.revision) },
         }, h('span', { className: 'cl-switch-knob' })),
       );
     }
 
     /** Settings → General → Display: the excluded-language input. */
-    function ExcludedLangsRow({ useCodeLens, setExcludedLangs, t }) {
-      const snap = (useCodeLens ?? NO_SETTINGS_HOOK)((snapshot) => snapshot);
+    function ExcludedLangsRow({ t }) {
+      const snap = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot);
       const langs = snapConfig(snap).excludedLangs;
-      const [draft, setDraft] = useState(langs.join(', '));
+      const [draft, setDraft] = useState(undefined);
+      const text = draft ?? langs.join(', ');
       const commit = () => {
-        const next = draft.split(/[,\s]+/).map((item) => item.trim().toLowerCase()).filter((item) => item !== '');
-        if (JSON.stringify(next) !== JSON.stringify(langs)) setExcludedLangs(next);
+        const next = text.split(/[,\s]+/).map((item) => item.trim().toLowerCase()).filter((item) => item !== '');
+        setDraft(undefined);
+        if (JSON.stringify(next) !== JSON.stringify(langs)) void saveSetting('excludedLangs', next, snap.revision);
       };
       return prefRow(
         t('settings.excluded.title'), t('settings.excluded.desc'),
         h('input', {
-          className: 'cl-pref-input', value: draft, spellCheck: false,
-          placeholder: t('settings.excluded.placeholder'),
+          className: 'cl-pref-input', value: text, spellCheck: false,
+          placeholder: t('settings.excluded.placeholder'), disabled: snap.writable !== true,
           'aria-label': t('settings.excluded.title'),
           onChange: (event) => setDraft(event.target.value),
           onBlur: commit,
@@ -287,54 +349,48 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /** Status note under the three rows, mirroring the firewall settings page. */
+    function SettingsStatusRow({ t }) {
+      const snap = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot);
+      if (snap.status === 'ready') return null;
+      const text = snap.status === 'unavailable' ? t('settings.unavailable') : '';
+      if (text === '') return null;
+      return h('div', { className: 'cl-pref-note' }, text);
+    }
+
     return {
       inject: ['slots', 'locale'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'code-lens: dictionaries');
-        // Settings wiring through the module-level configForms inject (the
-        // chat pattern). The rows exist only while the Host serves the
-        // namespace; the fence layer always registers and falls back to the
-        // built-in defaults when the mirror is not serving yet.
-        const settingsWire = { form: undefined };
-        const configForms = ctx.configForms;
-        if (configForms !== undefined) {
-          settingsWire.form = configForms.get(SETTINGS_NS);
-          const form = settingsWire.form;
-          const setField = (field) => (value) => { void form.set(field, value) };
-          // The settings rows only exist while the Host serves the namespace.
-          const disposers = [];
-          configForms.whileServed([SETTINGS_NS], () => {
-            disposers.push(ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
-              name: 'settings.general.group.display.item', id: 'code-lens-threshold', order: 40, locale: NS,
-              inject: () => ({ hooks: { codeLens: form }, setThreshold: setField('thresholdLines') }),
-            }, ThresholdRow)));
-            disposers.push(ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
-              name: 'settings.general.group.display.item', id: 'code-lens-gutter', order: 41, locale: NS,
-              inject: () => ({ hooks: { codeLens: form }, setGutterDefault: setField('gutterDefault') }),
-            }, GutterDefaultRow)));
-            disposers.push(ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
-              name: 'settings.general.group.display.item', id: 'code-lens-excluded', order: 42, locale: NS,
-              inject: () => ({ hooks: { codeLens: form }, setExcludedLangs: setField('excludedLangs') }),
-            }, ExcludedLangsRow)));
-            return () => disposers.forEach((dispose) => dispose());
-          });
-        }
+        void loadSettings();
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
           name: 'conversation.chat.markdown.fence',
           id: 'dsh-code-lens/wrap',
           order: -10,
           locale: NS,
-          inject: () => (settingsWire.form === undefined
-            ? undefined
-            : { hooks: { codeLens: settingsWire.form } }),
         }, CodeLensLayer));
+        ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
+          name: 'settings.general.group.display.item', id: 'code-lens-threshold', order: 40, locale: NS,
+        }, ThresholdRow));
+        ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
+          name: 'settings.general.group.display.item', id: 'code-lens-gutter', order: 41, locale: NS,
+        }, GutterDefaultRow));
+        ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
+          name: 'settings.general.group.display.item', id: 'code-lens-excluded', order: 42, locale: NS,
+        }, ExcludedLangsRow));
+        ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
+          name: 'settings.general.group.display.item', id: 'code-lens-status', order: 43, locale: NS,
+        }, SettingsStatusRow));
       },
-      /** Harness-only exports: the smoke suite pins the decision matrix and constants. The loader reads only inject/apply. */
+      /** Harness-only exports: the smoke suite pins the decision matrix, the store, and the constants. */
       __test: {
         planLens,
         countLines,
         parseMeta,
         snapConfig,
+        settingsStore,
+        loadSettings,
+        saveSetting,
         EXCLUDED_LANGS: [...EXCLUDED_LANGS],
         NO_GUTTER_LANGS: [...NO_GUTTER_LANGS],
         DEFAULT_THRESHOLD_LINES,

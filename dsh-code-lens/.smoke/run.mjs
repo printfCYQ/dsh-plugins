@@ -6,24 +6,28 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
  *
  * Groups 1–4 pin the static contracts (manifest, patch, client source shape,
  * locale parity). Group 5 boots the REAL client module against stub module
- * tables — React replaced by a structural fake, configForms by a scripted
- * form — and pins the wiring (fence-layer hooks, three settings rows while
- * the namespace is served). Groups 6–7 pin the decision matrix and render
- * contract, including config-aware behavior. Group 8 boots the REAL host
- * half against a schemastery stub and pins the settings namespace contract.
- * Real interaction is verified in the running Harness (T5/T10).
+ * tables — React replaced by a structural fake — and pins the registrations
+ * (fence layer + four settings rows) and the store's graceful degradation
+ * when no route is reachable (plain Node has no document.baseURI). Groups
+ * 6–7 pin the decision matrix and render contract, including settings-aware
+ * behavior through the shared store. Group 8 boots the REAL host half and
+ * pins the authenticated settings route. Real interaction is verified in the
+ * running Harness (T5/T10).
  */
 const root = new URL('../', import.meta.url)
 const read = (rel) => readFileSync(new URL(rel, root), 'utf8')
 
-// 1. Manifest: bundle patch, client surface, and the settings peer.
+// 1. Manifest: bundle patch, client surface, locale only (no configForms dependency).
 const manifest = JSON.parse(read('package.json'))
 assert.equal(manifest.name, 'dsh-code-lens')
 assert.equal(manifest.type, 'module')
 assert.equal(manifest.dsh?.bundle?.patch, './cordis.patch.yml')
 assert.equal(manifest.dsh?.client?.platform, 'web')
-assert.ok(manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-ui-conversation'))
-assert.ok(manifest.dsh?.client?.inject?.includes('@deepseek-ai/dsh-client-locale'))
+assert.deepEqual(
+  manifest.dsh?.client?.inject,
+  ['@deepseek-ai/dsh-client-ui-conversation', '@deepseek-ai/dsh-client-locale'],
+  'the client module stays activatable without settings-only services',
+)
 assert.ok(manifest.peerDependencies?.['@deepseek-ai/schemastery'], 'host half declares the schemastery peer')
 assert.match(manifest.engines?.dsh ?? '', /0\.4/)
 
@@ -36,6 +40,7 @@ assert.match(patch, /name:\s*['"]?dsh-code-lens['"]?/)
 const clientSource = read('client.js')
 assert.match(clientSource, /conversation\.chat\.markdown\.fence/)
 assert.match(clientSource, /id:\s*'dsh-code-lens\/wrap'/)
+assert.match(clientSource, /code-lens\/api\/settings/, 'the client reads its own authenticated route')
 assert.doesNotMatch(clientSource, /document\.body/)
 assert.doesNotMatch(clientSource, /querySelector|innerHTML/)
 
@@ -70,8 +75,9 @@ for (const [relPath, content] of Object.entries(STUBS)) {
   writeFileSync(target, content)
 }
 
-// 5. Boot the real client module. React is a structural fake; configForms is
-// a scripted form; the slots service records every registration.
+// 5. Boot the real client module. React is a structural fake; the settings
+// store is the module's own (its load degrades to `unavailable` here, since
+// plain Node has no document.baseURI to build a route URL from).
 const reactStub = {
   // React semantics: children land inside props (single child unwrapped).
   createElement(type, props = {}, ...kids) {
@@ -80,23 +86,7 @@ const reactStub = {
   },
   useState(init) { return [typeof init === 'function' ? init() : init, () => {}] },
   useId() { return 'cl-smoke-0' },
-}
-const CONFIG_SNAPSHOT = {
-  status: 'ready',
-  value: { thresholdLines: 100, gutterDefault: true, excludedLangs: ['ts'] },
-  revision: 1,
-  writable: true,
-}
-const fakeForm = {
-  getSnapshot: () => CONFIG_SNAPSHOT,
-  subscribe: () => () => {},
-  set: async () => true,
-}
-const getCalls = []
-const whileServedCalls = []
-const fakeConfigForms = {
-  get(id) { getCalls.push(id); return fakeForm },
-  whileServed(namespaces, register) { whileServedCalls.push({ namespaces, register }); register(); return () => {} },
+  useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot() },
 }
 const loaded = []
 globalThis.window = { __ModuleLoader__: { load(spec) { loaded.push(spec) } } }
@@ -113,32 +103,27 @@ assert.deepEqual(mod.inject, ['slots', 'locale'])
 const registrations = []
 mod.apply({
   effect(fn) { fn() },
-  configForms: fakeConfigForms,
   locale: { register: () => () => {} },
   slots: {
     inject(key, cb) { cb(); return () => {} },
     register(def, comp) { registrations.push({ def, comp }) },
   },
 })
-assert.deepEqual(getCalls, ['dsh-code-lens'], 'the client mirrors the loader-entry-id namespace')
 
 const fence = registrations.find(({ def }) => def.id === 'dsh-code-lens/wrap')
 assert.ok(fence, 'fence layer registered')
 assert.equal(fence.def.name, 'conversation.chat.markdown.fence')
 assert.equal(fence.def.order, -10)
 assert.equal(fence.def.locale, 'code-lens')
-assert.deepEqual(fence.def.inject(), { hooks: { codeLens: fakeForm } }, 'fence layer receives the live form')
 
-assert.equal(whileServedCalls.length, 1)
-assert.deepEqual(whileServedCalls[0].namespaces, ['dsh-code-lens'])
 const rows = registrations.filter(({ def }) => def.name === 'settings.general.group.display.item')
-assert.deepEqual(rows.map(({ def }) => def.id), ['code-lens-threshold', 'code-lens-gutter', 'code-lens-excluded'])
-assert.deepEqual(rows.map(({ def }) => def.order), [40, 41, 42])
-for (const { def } of rows) {
-  const injected = def.inject()
-  assert.equal(injected.hooks.codeLens, fakeForm)
-  assert.equal(typeof Object.values(injected).find((value) => typeof value === 'function'), 'function')
-}
+assert.deepEqual(rows.map(({ def }) => def.id),
+  ['code-lens-threshold', 'code-lens-gutter', 'code-lens-excluded', 'code-lens-status'])
+
+// The store degrades gracefully without a reachable route (plain Node here).
+await new Promise((resolve) => setTimeout(resolve, 20))
+const { settingsStore } = mod.__test
+assert.equal(settingsStore.getSnapshot().status, 'unavailable', 'unreachable route degrades to unavailable')
 
 // 6. planLens decision matrix.
 const { planLens, parseMeta, snapConfig } = mod.__test
@@ -174,11 +159,8 @@ assert.equal(planLens({ lang: 'ts', code: '' }).gutter, false)
 assert.equal(planLens({ lang: 'math', code: lines(10) }).gutter, false)
 assert.deepEqual(snapConfig(undefined), { thresholdLines: 40, gutterDefault: false, excludedLangs: [] }, 'missing snapshot falls back to defaults')
 assert.deepEqual(snapConfig({ status: 'unavailable' }).thresholdLines, 40)
-assert.deepEqual(snapConfig(CONFIG_SNAPSHOT).thresholdLines, 100, 'ready snapshot supplies the configured values')
-assert.deepEqual(snapConfig(CONFIG_SNAPSHOT).gutterDefault, true)
-assert.deepEqual(snapConfig(CONFIG_SNAPSHOT).excludedLangs, ['ts'])
 
-// 7. Layer render contract (defaults: no settings hook passed).
+// 7. Layer render contract (defaults: store is unavailable here).
 const { comp } = fence
 const marker = { $$marker: 'host-block' }
 const t = (key, params) => (key === 'fold.expand' ? `expand ${params.lines}` : key)
@@ -200,20 +182,25 @@ assert.equal(streamingOut, marker, 'streaming fence: zero added DOM')
 assert.ok(!String(foldedOut.props.className).includes('cl-linenum'), 'gutter starts off without the setting')
 assert.equal(foldedOut.props.style['--cl-ln-width'], '2ch', 'gutter width follows the line count digits')
 
-// 7b. Config-aware layer behavior: the settings hook changes the decisions.
-const withConfig = (sel) => sel(CONFIG_SNAPSHOT)
+// 7b. Settings-aware layer behavior through the shared store.
+const READY = { status: 'ready', value: { thresholdLines: 100, gutterDefault: true, excludedLangs: ['ts'] }, revision: 1, writable: true }
+settingsStore.update(READY)
 assert.equal(
-  comp({ lang: 'ts', code: lines(45), streaming: false, children: marker, t, useCodeLens: withConfig }),
+  comp({ lang: 'ts', code: lines(45), streaming: false, children: marker, t }),
   marker,
   'configured threshold 100 keeps a 45-line block bare',
 )
 assert.equal(
-  comp({ lang: 'ts', code: lines(80), streaming: false, children: marker, t, useCodeLens: withConfig }),
+  comp({ lang: 'ts', code: lines(80), streaming: false, children: marker, t }),
   marker,
   'configured exclusion of ts keeps an 80-line block bare',
 )
-const gutterOut = comp({ lang: 'python', code: lines(120), streaming: false, children: marker, t, useCodeLens: withConfig })
+const gutterOut = comp({ lang: 'python', code: lines(120), streaming: false, children: marker, t })
 assert.ok(String(gutterOut.props.className).includes('cl-linenum'), 'gutterDefault true starts the gutter on')
+const excludedMetaOut = comp({ lang: 'ts', code: lines(80), streaming: false, meta: 'title=train.py', children: marker, t })
+assert.ok(!excludedMetaOut.props['data-cl-folded'], 'excluded languages keep the block unfolded')
+assert.ok(excludedMetaOut.props.children.some((k) => k?.$$type === 'div' && k.props.className === 'cl-meta'), 'the meta chip still applies to excluded blocks')
+settingsStore.update({ status: 'loading', value: undefined, revision: undefined, writable: false })
 
 // 7c. Meta-only short block: chip renders, no folding controls, host block still exactly once.
 const metaOut = comp({ lang: 'ts', code: lines(10), streaming: false, meta: 'title=train.py', children: marker, t })
@@ -226,29 +213,45 @@ assert.equal(metaRow.props.children.props.children, 'train.py')
 assert.ok(!mkids.some((k) => k?.$$type === 'button'), 'meta-only block offers no folding controls')
 assert.equal(mkids.find((k) => k?.$$type === 'div' && k.props.className === 'cl-body').props.children, marker, 'host block still rendered exactly once')
 
-// 7d. Settings rows render their controls from the mirrored snapshot.
-const thresholdOut = rows.find(({ def }) => def.id === 'code-lens-threshold').comp({
-  useCodeLens: withConfig, setThreshold: () => {}, t,
-})
+// 7d. Settings rows render their controls from the shared store.
+settingsStore.update({ status: 'ready', value: { thresholdLines: 60, gutterDefault: true, excludedLangs: ['ts'] }, revision: 2, writable: true })
+const thresholdOut = rows.find(({ def }) => def.id === 'code-lens-threshold').comp({ t })
 const select = thresholdOut.props.children.find((k) => k?.$$type === 'select')
 assert.ok(select, 'threshold row renders a selector')
-assert.equal(select.props.value, '40', 'unset threshold fields render the built-in default option')
-const gutterRowOut = rows.find(({ def }) => def.id === 'code-lens-gutter').comp({
-  useCodeLens: withConfig, setGutterDefault: () => {}, t,
-})
+assert.equal(select.props.value, '60', 'the selector mirrors the configured threshold')
+const gutterRowOut = rows.find(({ def }) => def.id === 'code-lens-gutter').comp({ t })
 const switchButton = gutterRowOut.props.children.find((k) => k?.$$type === 'button')
 assert.equal(switchButton.props['aria-checked'], true, 'gutter row reflects the configured default')
-const excludedOut = rows.find(({ def }) => def.id === 'code-lens-excluded').comp({
-  useCodeLens: withConfig, setExcludedLangs: () => {}, t,
-})
+const excludedOut = rows.find(({ def }) => def.id === 'code-lens-excluded').comp({ t })
 const input = excludedOut.props.children.find((k) => k?.$$type === 'input')
 assert.equal(input.props.value, 'ts', 'excluded row mirrors the configured languages')
+const statusOut = rows.find(({ def }) => def.id === 'code-lens-status').comp({ t })
+assert.equal(statusOut, null, 'ready store renders no status note')
+settingsStore.update({ status: 'unavailable', value: undefined, revision: undefined, writable: false })
+const statusDown = rows.find(({ def }) => def.id === 'code-lens-status').comp({ t })
+assert.equal(statusDown.props.children, 'settings.unavailable', 'unavailable store renders the status note (the fake t passes the key through)')
 
-// 8. Host half: the settings namespace contract.
+// 8. Host half: the settings namespace and the authenticated route.
 copyFileSync(new URL('./index.js', root), new URL('./host.copy.mjs', import.meta.url))
 const host = await import(new URL('./host.copy.mjs', import.meta.url).href)
-assert.equal(host.name, 'code-lens', 'plugin name doubles as the settings namespace')
-assert.equal(typeof host.apply, 'function')
+assert.equal(host.name, 'code-lens', 'plugin name')
+assert.equal(host.SETTINGS_NS, 'dsh-code-lens', 'settings namespace doubles as the patch insert id')
 assert.deepEqual(Object.keys(host.Config.fields ?? {}), ['thresholdLines', 'gutterDefault', 'excludedLangs'])
+const routes = []
+host.apply({
+  inject(deps, cb) {
+    if (deps.includes('settings') && deps.includes('webServer')) {
+      cb({
+        effect(fn) { fn() },
+        settings: { writable: true, describe: () => [], update: async () => {} },
+        webServer: { register: (route) => routes.push(route) },
+      })
+    }
+  },
+})
+assert.equal(routes.length, 1, 'exactly one settings route registered')
+assert.equal(routes[0].path, '/code-lens/api')
+assert.equal(routes[0].auth, 'required')
+assert.equal(routes[0].kind, 'prefix')
 
 console.log('dsh-code-lens smoke: 8 groups passed')
