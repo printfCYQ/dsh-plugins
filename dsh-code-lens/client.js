@@ -291,12 +291,13 @@ window.__ModuleLoader__.load({
       inject: ['slots', 'locale'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'code-lens: dictionaries');
-        // Optional settings wiring: when the settings provider (and its
-        // configForms service) is absent, the lens keeps working with the
-        // built-in defaults — a failed module-level inject would deactivate
-        // the whole client module, so this rides a runtime ctx.inject.
+        // Settings wiring through the module-level configForms inject (the
+        // chat pattern). The rows exist only while the Host serves the
+        // namespace; the fence layer always registers and falls back to the
+        // built-in defaults when the mirror is not serving yet.
         const settingsWire = { form: undefined };
-        ctx.inject?.(['configForms'], (configForms) => {
+        const configForms = ctx.configForms;
+        if (configForms !== undefined) {
           settingsWire.form = configForms.get(SETTINGS_NS);
           const form = settingsWire.form;
           const setField = (field) => (value) => { void form.set(field, value) };
@@ -317,7 +318,7 @@ window.__ModuleLoader__.load({
             }, ExcludedLangsRow)));
             return () => disposers.forEach((dispose) => dispose());
           });
-        });
+        }
         ctx.slots.inject('conversation.chat.markdown.fence', () => ctx.slots.register({
           name: 'conversation.chat.markdown.fence',
           id: 'dsh-code-lens/wrap',

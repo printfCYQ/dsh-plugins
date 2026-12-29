@@ -113,7 +113,7 @@ assert.deepEqual(mod.inject, ['slots', 'locale'])
 const registrations = []
 mod.apply({
   effect(fn) { fn() },
-  inject(deps, cb) { if (deps.includes('configForms')) cb(fakeConfigForms) },
+  configForms: fakeConfigForms,
   locale: { register: () => () => {} },
   slots: {
     inject(key, cb) { cb(); return () => {} },
