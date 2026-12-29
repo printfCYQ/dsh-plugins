@@ -19,8 +19,6 @@
 
 Code blocks in agent conversations easily run hundreds of lines: finding anything means endless scrolling, and revisiting an implementation after the fact means digging from the top. Code lens adds a lens around every Markdown code fence — **fold long blocks, surface fence meta, add line numbers on demand** — while the host's own rendering (shiki highlighting, incremental streaming, copy, wrap toggle) stays exactly as it is. It is a pure client plugin: no session listeners, no log writes, no tool chain changes.
 
-![Folded and expanded](./docs/screenshots/folded.png)
-
 ## Features
 
 | Feature | Behavior |
@@ -32,8 +30,6 @@ Code blocks in agent conversations easily run hundreds of lines: finding anythin
 | Copy selection as code block | The floating selection pill gains an action that copies the selected text wrapped in a ```markdown fence, then dismisses itself |
 | Folding memory | Expanded blocks stay expanded when the virtualized conversation remounts them (content-keyed, capped, in-memory) |
 | Preferences | Settings → General → Display: fold threshold, line-numbers default, and excluded languages; writes apply live |
-
-![Expanded action row and gutter](./docs/screenshots/expanded.png)
 
 Zero-intrusion contract: a fence the lens does not enhance renders the host's DOM directly — the layer adds no DOM at all. With or without the plugin, short code blocks look identical.
 
