@@ -5,7 +5,7 @@
 
   <p>
     <a href="https://www.npmjs.com/package/dsh-secret-firewall"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-secret-firewall" /></a>
-    <a href="https://github.com/printfCYQ/dsh-secret-firewall/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/printfCYQ/dsh-secret-firewall" /></a>
+    <a href="https://github.com/printfCYQ/dsh-plugins/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/printfCYQ/dsh-plugins" /></a>
     <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
     <a href="https://github.com/deepseek-ai/deepseek-harness"><img alt="DSH 0.3.0-rc.5+" src="https://img.shields.io/badge/DSH-0.3.0--rc.5%2B-4d6bfe" /></a>
   </p>

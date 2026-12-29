@@ -6,7 +6,7 @@
   "author": "printfCYQ <459987870@qq.com>",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/printfCYQ/dsh-secret-firewall.git",
+    "url": "git+https://github.com/printfCYQ/dsh-plugins.git",
     "directory": "dsh-code-lens"
   },
   "keywords": [

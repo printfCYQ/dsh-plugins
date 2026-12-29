@@ -18,8 +18,8 @@ or in DeepSeek Harness: **Plugins → Add plugin** and pick this directory.
 
 ## Documentation
 
-See the [repository README](https://github.com/printfCYQ/dsh-secret-firewall#readme) for the full configuration reference, the defense-layer architecture, and design notes.
+See the [repository README](https://github.com/printfCYQ/dsh-plugins#readme) for the full configuration reference, the defense-layer architecture, and design notes.
 
 ## License
 
-[MIT](https://github.com/printfCYQ/dsh-secret-firewall/blob/main/LICENSE)
+[MIT](https://github.com/printfCYQ/dsh-plugins/blob/main/LICENSE)
