@@ -9,6 +9,7 @@ id_ed25519*
 # Smoke-test stub modules and the generated plugin copy (run.mjs stays tracked)
 **/.smoke/node_modules/
 dsh-secret-firewall/.smoke/index.js
+dsh-code-lens/.smoke/client.copy.mjs
 
 # Local document-draft artifacts
 draft_*/
