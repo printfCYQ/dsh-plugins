@@ -1,1 +1,0 @@
-{"audience":"插件作者本人与想复现此流程的 DSH 插件开发者","reader_task":"了解从 idea 到 npm 上线的完整路径、关键技术决策与踩坑教训","presentation_mode":"normal","visual_plan":{"reason":"四层防御与版本演进适合表格表达,npm 表单陷阱适合高亮提醒","blocks":[]}}
