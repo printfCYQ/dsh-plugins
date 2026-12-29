@@ -86,10 +86,15 @@ const reactStub = {
   },
   useState(init) { return [typeof init === 'function' ? init() : init, () => {}] },
   useId() { return 'cl-smoke-0' },
+  useEffect(fn) { return fn() },
   useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot() },
 }
 const loaded = []
-globalThis.window = { __ModuleLoader__: { load(spec) { loaded.push(spec) } } }
+globalThis.window = {
+  __ModuleLoader__: { load(spec) { loaded.push(spec) } },
+  addEventListener() {},
+  removeEventListener() {},
+}
 try {
   copyFileSync(new URL('./client.js', root), new URL('./client.copy.mjs', import.meta.url))
   await import(new URL('./client.copy.mjs', import.meta.url).href)
@@ -119,6 +124,13 @@ assert.equal(fence.def.locale, 'code-lens')
 const rows = registrations.filter(({ def }) => def.name === 'settings.general.group.display.item')
 assert.deepEqual(rows.map(({ def }) => def.id),
   ['code-lens-threshold', 'code-lens-gutter', 'code-lens-excluded', 'code-lens-status'])
+
+const selectionAction = registrations.find(({ def }) => def.id === 'code-lens-copy-fence')
+assert.ok(selectionAction, 'selection pill action registered')
+assert.equal(selectionAction.def.name, 'conversation.chat.selection-actions')
+const overlay = registrations.find(({ def }) => def.id === 'dsh-code-lens:fullscreen')
+assert.ok(overlay, 'fullscreen overlay registered')
+assert.equal(overlay.def.name, 'shell.overlay')
 
 // The store degrades gracefully without a reachable route (plain Node here).
 await new Promise((resolve) => setTimeout(resolve, 20))
@@ -230,6 +242,50 @@ assert.equal(statusOut, null, 'ready store renders no status note')
 settingsStore.update({ status: 'unavailable', value: undefined, revision: undefined, writable: false })
 const statusDown = rows.find(({ def }) => def.id === 'code-lens-status').comp({ t })
 assert.equal(statusDown.props.children, 'settings.unavailable', 'unavailable store renders the status note (the fake t passes the key through)')
+
+// 7e. Folding memory (V4c): content-keyed, survives remounts, capped.
+const { fenceKey, rememberExpanded, expandedMemory, EXPANDED_MEMORY_CAP } = mod.__test
+const memKey = fenceKey('ts', lines(80))
+rememberExpanded(memKey, true)
+assert.equal(expandedMemory.get(memKey), true)
+const remembered = comp({ lang: 'ts', code: lines(80), streaming: false, children: marker, t })
+assert.ok(!remembered.props['data-cl-folded'], 'a remembered expanded fence stays expanded across remounts')
+rememberExpanded(memKey, false)
+assert.equal(expandedMemory.has(memKey), false)
+const collapsedAgain = comp({ lang: 'ts', code: lines(80), streaming: false, children: marker, t })
+assert.ok(collapsedAgain.props['data-cl-folded'], 'a forgotten fence folds again')
+for (let i = 0; i < EXPANDED_MEMORY_CAP + 5; i++) rememberExpanded(`k${i}`, true)
+assert.ok(expandedMemory.size <= EXPANDED_MEMORY_CAP, 'the memory map is capped')
+expandedMemory.clear()
+
+// 7f. Selection pill action (V4a): writes the fenced selection, consumes it.
+const clipWrites = []
+Object.defineProperty(globalThis, 'navigator', {
+  value: { clipboard: { writeText: async (text) => { clipWrites.push(text) } } },
+  configurable: true,
+})
+const selElement = selectionAction.comp({ readText: () => 'hello world', clearSelection: () => {}, dismiss: () => {}, t })
+assert.equal(selElement.props.children, 'copyFence', 'the pill action renders its label (the fake t passes the key through)')
+selElement.props.onClick()
+await new Promise((resolve) => setTimeout(resolve, 10))
+assert.deepEqual(clipWrites, ['```markdown\nhello world\n```'])
+const selElement2 = selectionAction.comp({ readText: () => null, clearSelection: () => {}, dismiss: () => {}, t })
+selElement2.props.onClick()
+await new Promise((resolve) => setTimeout(resolve, 10))
+assert.equal(clipWrites.length, 1, 'an empty selection writes nothing')
+
+// 7g. Fullscreen viewer (V4b): opens with the fence body, closes back to null.
+const fullscreenStore = mod.__test.fullscreenStore
+fullscreenStore.open('python', lines(5))
+const overlayOut = overlay.comp({ t })
+assert.ok(String(overlayOut.props.className).includes('cl-fs-backdrop'), 'the viewer renders a backdrop when open')
+const backdropKids = Array.isArray(overlayOut.props.children) ? overlayOut.props.children : [overlayOut.props.children]
+const card = backdropKids.find((k) => k?.$$type === 'div' && k.props.className === 'cl-fs-card')
+assert.ok(card, 'viewer card present')
+assert.equal(card.props.children[0].props.children[0].props.children, 'python', 'viewer header carries the fence language')
+assert.match(card.props.children[1].props.children.props.children, /line 5/, 'viewer body shows the fence code')
+fullscreenStore.close()
+assert.equal(overlay.comp({ t }), null, 'closed viewer renders nothing')
 
 // 8. Host half: the settings namespace and the authenticated route.
 copyFileSync(new URL('./index.js', root), new URL('./host.copy.mjs', import.meta.url))

@@ -2,7 +2,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-code-lens',
   factory(require) {
     const React = require('react');
-    const { useState, useId, useSyncExternalStore } = React;
+    const { useState, useId, useEffect, useSyncExternalStore } = React;
     const h = React.createElement;
 
     /** Locale namespace for the layer's visible text. */
@@ -12,8 +12,13 @@ window.__ModuleLoader__.load({
       'fold.expand': '展开全部（{lines} 行）',
       'fold.collapse': '收起',
       'linenumbers': '行号',
+      'fullscreen': '全屏',
+      'fullscreen.close': '关闭',
+      'fullscreen.copy': '复制',
+      'fullscreen.copied': '已复制',
+      'copyFence': '复制为代码块',
+      'copyFence.copied': '已复制',
       'settings.unavailable': '设置服务不可达，请改在 profile patch 中编辑。',
-      'settings.readOnly': '设置服务当前不接受写入。',
       'settings.threshold.title': '折叠阈值',
       'settings.threshold.desc': '超过该行数的已完结代码块收拢',
       'settings.threshold.option': '{lines} 行',
@@ -27,8 +32,13 @@ window.__ModuleLoader__.load({
       'fold.expand': 'Expand all ({lines} lines)',
       'fold.collapse': 'Collapse',
       'linenumbers': 'Line numbers',
+      'fullscreen': 'Fullscreen',
+      'fullscreen.close': 'Close',
+      'fullscreen.copy': 'Copy',
+      'fullscreen.copied': 'Copied',
+      'copyFence': 'Copy as code block',
+      'copyFence.copied': 'Copied',
       'settings.unavailable': 'The settings service is not reachable; edit the profile patch instead.',
-      'settings.readOnly': 'The settings service is not accepting writes right now.',
       'settings.threshold.title': 'Fold threshold',
       'settings.threshold.desc': 'Settled blocks beyond this line count fold',
       'settings.threshold.option': '{lines} lines',
@@ -120,6 +130,48 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /** Fullscreen viewer store: null = closed, otherwise { lang, code }. */
+    const fullscreenStore = {
+      snapshot: null,
+      listeners: new Set(),
+      open(lang, code) {
+        fullscreenStore.snapshot = { lang: typeof lang === 'string' ? lang : '', code: typeof code === 'string' ? code : '' };
+        for (const listener of fullscreenStore.listeners) listener();
+      },
+      close() {
+        fullscreenStore.snapshot = null;
+        for (const listener of fullscreenStore.listeners) listener();
+      },
+      subscribe(listener) {
+        fullscreenStore.listeners.add(listener);
+        return () => fullscreenStore.listeners.delete(listener);
+      },
+      getSnapshot() { return fullscreenStore.snapshot; },
+    };
+
+    /**
+     * Per-page expanded memory for folding (V4c): the conversation
+     * virtualizes, so a scrolled-away fence remounts and would otherwise
+     * collapse again. Content-hash keyed, capped, in-memory only.
+     */
+    const expandedMemory = new Map();
+    const EXPANDED_MEMORY_CAP = 200;
+
+    /** Stable-enough key for one fence: language, line count, and the body head. */
+    function fenceKey(lang, code) {
+      return `${typeof lang === 'string' ? lang : ''}:${countLines(code)}:${typeof code === 'string' ? code.slice(0, 40) : ''}`;
+    }
+
+    /** Record one fence's expanded choice; the oldest entry falls off the cap. */
+    function rememberExpanded(key, expanded) {
+      if (expanded) expandedMemory.set(key, true);
+      else expandedMemory.delete(key);
+      if (expandedMemory.size > EXPANDED_MEMORY_CAP) {
+        const oldest = expandedMemory.keys().next().value;
+        if (oldest !== undefined) expandedMemory.delete(oldest);
+      }
+    }
+
     /** Normalize one settings snapshot into the decision config, defaults filling every gap. */
     function snapConfig(snap) {
       const value = snap !== undefined && snap !== null && snap.status === 'ready' ? snap.value : undefined;
@@ -185,7 +237,9 @@ window.__ModuleLoader__.load({
      * resolves to the host code-block background so the folded tail blends in.
      * The gutter rules mirror the host's `.numbered` CSS counter approach
      * (CodeBlock.module.css), scoped under our own wrapper class — the host
-     * exposes `code > .line` in both its streaming and settled arms.
+     * exposes `code > .line` in both its streaming and settled arms. The
+     * fullscreen viewer opts back into pointer events (the overlay layer is
+     * click-through) and mirrors the host Modal behavior: Escape closes.
      */
     const STYLE = [
       '.cl-wrap { --cl-code-bg: var(--dsw-alias-markdown-code-block); position: relative; }',
@@ -215,6 +269,15 @@ window.__ModuleLoader__.load({
       '.cl-switch-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--dsw-alias-bg-base); transition: left .15s ease; }',
       '.cl-switch[aria-checked="true"] .cl-switch-knob { left: 18px; }',
       '.cl-pref-note { color: var(--dsw-alias-label-secondary); font-size: 12px; margin-top: 8px; }',
+      '.cl-selection-btn { font: inherit; font-size: 12px; color: var(--dsw-alias-label-secondary); background: none; border: none; padding: 4px 8px; cursor: pointer; white-space: nowrap; }',
+      '.cl-selection-btn:hover { color: var(--dsw-alias-label-primary); }',
+      '.cl-fs-backdrop { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, var(--dsw-alias-bg-base) 72%, transparent); pointer-events: auto; display: flex; align-items: center; justify-content: center; padding: 24px; }',
+      '.cl-fs-card { display: flex; flex-direction: column; width: min(1100px, 92vw); max-height: 88vh; background: var(--dsw-alias-markdown-code-block); border: 1px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-lg, 12px); overflow: hidden; }',
+      '.cl-fs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 14px; background: var(--dsw-alias-markdown-code-block-banner); font-size: 11px; line-height: 18px; -webkit-user-select: none; user-select: none; }',
+      '.cl-fs-lang { font-family: var(--ds-font-family-code); color: var(--dsw-alias-label-primary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+      '.cl-fs-actions { display: flex; gap: 8px; flex: none; }',
+      '.cl-fs-body { flex: 1 1 auto; overflow: auto; padding: 16px; }',
+      '.cl-fs-body pre { margin: 0; font: var(--dsw-font-markdown-code-block); color: var(--dsw-alias-label-primary); white-space: pre; }',
     ].join('\n');
 
     /**
@@ -224,12 +287,15 @@ window.__ModuleLoader__.load({
      * once inside their own containers; the content stays in the DOM
      * (findable, copyable) in every state. Settings ride the shared snapshot
      * store; an unreachable route falls back to the built-in defaults.
+     * Expansion choices persist across virtualized remounts through the
+     * per-page memory map (V4c).
      */
     function CodeLensLayer(props) {
       const { lang, code, streaming, children, t } = props;
       const snap = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot);
       const cfg = snapConfig(snap);
-      const [expanded, setExpanded] = useState(false);
+      const key = fenceKey(lang, code);
+      const [expanded, setExpanded] = useState(() => expandedMemory.get(key) === true);
       const [gutterOn, setGutterOn] = useState(() => cfg.gutterDefault === true);
       const bodyId = useId();
       const plan = planLens({ lang, code, streaming, meta: props.meta }, {
@@ -240,10 +306,15 @@ window.__ModuleLoader__.load({
       const folded = plan.fold && !expanded;
       const gutterActive = gutterOn && plan.gutter;
       if (gutterOn && !plan.gutter) setGutterOn(false);
+      const toggleExpanded = () => setExpanded((value) => {
+        rememberExpanded(key, !value);
+        return !value;
+      });
       const label = typeof t === 'function'
         ? (folded ? t('fold.expand', { lines: plan.lineCount }) : t('fold.collapse'))
         : (folded ? `Expand all (${plan.lineCount} lines)` : 'Collapse');
       const gutterLabel = typeof t === 'function' ? t('linenumbers') : 'Line numbers';
+      const fullscreenLabel = typeof t === 'function' ? t('fullscreen') : 'Fullscreen';
       const wrapperProps = {
         className: 'cl-wrap' + (gutterActive ? ' cl-linenum' : ''),
         'data-cl-folded': folded || undefined,
@@ -256,14 +327,14 @@ window.__ModuleLoader__.load({
       children_.push(h('div', { className: 'cl-body', id: bodyId }, children));
       if (!plan.fold) {
         // Meta-only block: no folding controls, nothing else to offer (the
-        // line-number entry lives in the expanded block's action row).
+        // line-number and fullscreen entries live in the expanded action row).
       } else if (folded) {
         children_.push(h('button', {
           type: 'button',
           className: 'cl-toggle',
           'aria-expanded': false,
           'aria-controls': bodyId,
-          onClick: () => setExpanded(true),
+          onClick: toggleExpanded,
         }, label));
       } else {
         children_.push(h('div', { className: 'cl-actions' },
@@ -276,13 +347,93 @@ window.__ModuleLoader__.load({
           h('button', {
             type: 'button',
             className: 'cl-toggle',
+            onClick: () => fullscreenStore.open(lang, code),
+          }, fullscreenLabel),
+          h('button', {
+            type: 'button',
+            className: 'cl-toggle',
             'aria-expanded': true,
             'aria-controls': bodyId,
-            onClick: () => setExpanded(false),
+            onClick: toggleExpanded,
           }, label),
         ));
       }
       return h('div', wrapperProps, children_);
+    }
+
+    /**
+     * V4a: the selection pill's "copy as code block" action. The pill hosts
+     * Quote plus these secondary actions; consuming the selection clears it
+     * and dismisses the surface.
+     */
+    function CopySelectionAsFence({ readText, clearSelection, dismiss, t }) {
+      const [copied, setCopied] = useState(false);
+      const onCopy = () => {
+        const text = typeof readText === 'function' ? readText() : null;
+        if (text === null || text === '') return;
+        const clip = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+        if (clip === undefined) return;
+        void clip.writeText(`\`\`\`markdown\n${text}\n\`\`\``).then(() => {
+          setCopied(true);
+          setTimeout(() => {
+            setCopied(false);
+            if (typeof clearSelection === 'function') clearSelection();
+            if (typeof dismiss === 'function') dismiss();
+          }, 350);
+        });
+      };
+      return h('button', {
+        type: 'button',
+        className: 'cl-selection-btn',
+        'data-action-ongoing': copied || undefined,
+        'aria-label': typeof t === 'function' ? t('copyFence') : 'Copy as code block',
+        onClick: onCopy,
+      }, copied
+        ? (typeof t === 'function' ? t('copyFence.copied') : 'Copied')
+        : (typeof t === 'function' ? t('copyFence') : 'Copy as code block'));
+    }
+
+    /**
+     * V4b: the frame-wide fullscreen viewer. The overlay layer is
+     * click-through, so the backdrop opts back into pointer events; the card
+     * shows the fence body in plain monospace with copy and close, and
+     * Escape closes (the host Modal behavior).
+     */
+    function FullscreenViewer({ t }) {
+      const snap = useSyncExternalStore(fullscreenStore.subscribe, fullscreenStore.getSnapshot);
+      const [copied, setCopied] = useState(false);
+      useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined;
+        const onKey = (event) => {
+          if (event.key === 'Escape' && fullscreenStore.getSnapshot() !== null) fullscreenStore.close();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+      }, []);
+      if (snap === null || snap === undefined) return null;
+      const label = typeof t === 'function' ? t('fullscreen.close') : 'Close';
+      const copyLabel = typeof t === 'function' ? t('fullscreen.copy') : 'Copy';
+      const onCopy = () => {
+        const clip = typeof navigator !== 'undefined' ? navigator.clipboard : undefined;
+        if (clip === undefined) return;
+        void clip.writeText(snap.code).then(() => {
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1000);
+        });
+      };
+      return h('div', {
+        className: 'cl-fs-backdrop',
+        role: 'dialog',
+        'aria-label': typeof t === 'function' ? t('fullscreen') : 'Fullscreen',
+        onClick: () => fullscreenStore.close(),
+      },
+      h('div', { className: 'cl-fs-card', onClick: (event) => event.stopPropagation() },
+        h('div', { className: 'cl-fs-head' },
+          h('div', { className: 'cl-fs-lang' }, snap.lang),
+          h('div', { className: 'cl-fs-actions' },
+            h('button', { type: 'button', className: 'cl-toggle', onClick: onCopy }, copied ? (typeof t === 'function' ? t('fullscreen.copied') : 'Copied') : copyLabel),
+            h('button', { type: 'button', className: 'cl-toggle', onClick: () => fullscreenStore.close() }, label))),
+        h('div', { className: 'cl-fs-body' }, h('pre', null, snap.code))));
     }
 
     /** Two-column preference row shell shared by the three settings rows. */
@@ -369,6 +520,12 @@ window.__ModuleLoader__.load({
           order: -10,
           locale: NS,
         }, CodeLensLayer));
+        ctx.slots.inject('conversation.chat.selection-actions', () => ctx.slots.register({
+          name: 'conversation.chat.selection-actions', id: 'code-lens-copy-fence', order: 20, locale: NS,
+        }, CopySelectionAsFence));
+        ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+          name: 'shell.overlay', id: 'dsh-code-lens:fullscreen', order: 90, locale: NS,
+        }, FullscreenViewer));
         ctx.slots.inject('settings.general.group.display.item', () => ctx.slots.register({
           name: 'settings.general.group.display.item', id: 'code-lens-threshold', order: 40, locale: NS,
         }, ThresholdRow));
@@ -382,15 +539,20 @@ window.__ModuleLoader__.load({
           name: 'settings.general.group.display.item', id: 'code-lens-status', order: 43, locale: NS,
         }, SettingsStatusRow));
       },
-      /** Harness-only exports: the smoke suite pins the decision matrix, the store, and the constants. */
+      /** Harness-only exports: the smoke suite pins the decisions, stores, and memory. The loader reads only inject/apply. */
       __test: {
         planLens,
         countLines,
         parseMeta,
         snapConfig,
         settingsStore,
+        fullscreenStore,
         loadSettings,
         saveSetting,
+        fenceKey,
+        rememberExpanded,
+        expandedMemory,
+        EXPANDED_MEMORY_CAP,
         EXCLUDED_LANGS: [...EXCLUDED_LANGS],
         NO_GUTTER_LANGS: [...NO_GUTTER_LANGS],
         DEFAULT_THRESHOLD_LINES,
