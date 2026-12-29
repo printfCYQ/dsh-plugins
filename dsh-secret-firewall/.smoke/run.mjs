@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'
 
 /**
  * Bootstrap the two stub packages the plugin under test imports. They are
@@ -31,6 +31,11 @@ for (const [relPath, content] of Object.entries(STUBS)) {
   writeFileSync(target, content)
 }
 
+// The plugin under test is the REAL source one level up; copy it beside this
+// harness so its bare imports resolve against the stubs above. Regenerated on
+// every run (gitignored), so the tested copy can never drift from the source.
+copyFileSync(new URL('../index.js', import.meta.url), new URL('./index.js', import.meta.url))
+
 const plugin = await import('./index.js')
 
 function makeCtx(config, approvalPolicy = undefined) {
@@ -38,6 +43,17 @@ function makeCtx(config, approvalPolicy = undefined) {
   const ctx = {
     on(name, fn, opts) { (listeners[name] ??= []).push({ fn, opts }); return () => {} },
     approval: { overrideOf: () => approvalPolicy },
+    // Minimal face of the V4 settings-route block: today's assertions cover
+    // the guard and masking listeners only, so the injected sub-context just
+    // lets apply() complete against the real source and sinks the route.
+    inject(deps, fn) {
+      if (!Array.isArray(deps) || !deps.includes('settings') || !deps.includes('webServer')) return
+      fn({
+        effect: (register) => { if (typeof register === 'function') register() },
+        settings: { writable: true, describe: () => [], update: async () => {} },
+        webServer: { register: (route) => { (listeners['webServer/route'] ??= []).push(route) } },
+      })
+    },
   }
   plugin.apply(ctx, config)
   return listeners
@@ -203,7 +219,11 @@ const liveListeners = (() => {
     allowPaths: { get: () => plugin.DEFAULT_ALLOW_PATHS },
     extraPatterns: { get: () => [] },
   }
-  const ctx = { on(n, fn) { (listeners[n] ??= []).push({ fn }); return () => {} }, approval: { overrideOf: () => undefined } }
+  const ctx = {
+    on(n, fn) { (listeners[n] ??= []).push({ fn }); return () => {} },
+    approval: { overrideOf: () => undefined },
+    inject(deps, fn) { /* V4 settings-route block: sink it, same as makeCtx above */ },
+  }
   plugin.apply(ctx, config)
   return { listeners, holder }
 })()

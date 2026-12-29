@@ -6,8 +6,12 @@
 id_rsa*
 id_ed25519*
 
-# Smoke-test stub modules (run.mjs stays tracked)
-.smoke/node_modules/
+# Smoke-test stub modules and the generated plugin copy (run.mjs stays tracked)
+**/.smoke/node_modules/
+dsh-secret-firewall/.smoke/index.js
+
+# Local document-draft artifacts
+draft_*/
 
 # Node / OS noise
 node_modules/
