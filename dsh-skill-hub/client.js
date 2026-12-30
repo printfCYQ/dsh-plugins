@@ -47,6 +47,24 @@ window.__ModuleLoader__.load({
 			shadowedHint: "该名称在当前会话技能目录中可引用，但生效的是另一个同名副本；/名称 实际加载的不是本条目。",
 			workspaceLabel: "工作区",
 			workspaceCwdHint: "工作区根目录",
+			nav: "dsh-skill-hub",
+			loading: "正在加载设置…",
+			unavailable: "设置服务不可达，请改在 profile patch 中编辑。",
+			readOnly: "设置服务当前不接受写入。",
+			saving: "保存中…",
+			saved: "已保存",
+			builtinTitle: "目录开关",
+			builtinDesc: "每个目录一个开关：关闭后该目录不参与扫描，也不进入会话技能目录；开启立即生效。",
+			customTitle: "自定义目录",
+			customDesc: "配置里的目录即全局目录，对所有会话生效；工作区技能目录另算，随会话工作目录变化。",
+			pathLabel: "路径",
+			labelLabel: "显示名",
+			add: "添加",
+			addDesc: "添加一个目录（允许 ~ 与绝对路径）；保存后立即生效。",
+			remove: "删除",
+			needsPath: "请先填写目录路径。",
+			workspaceTitle: "工作区技能",
+			workspaceDesc: "扫描当前会话工作目录下的 .agents/skills 与 .dsh/skills（随会话变化，与上面的全局目录分开）。",
 			totalLabel: function(n) { return n + " 个技能"; }
 		};
 		var en = {
@@ -75,6 +93,24 @@ window.__ModuleLoader__.load({
 			shadowedHint: "The name is invocable in this session's catalog, but another same-name copy is the effective one; /name does not load this entry.",
 			workspaceLabel: "Workspace",
 			workspaceCwdHint: "Workspace root",
+			nav: "dsh-skill-hub",
+			loading: "Loading settings…",
+			unavailable: "The settings service is not reachable; edit the profile patch instead.",
+			readOnly: "The settings service is not accepting writes right now.",
+			saving: "Saving…",
+			saved: "Saved",
+			builtinTitle: "Directory switches",
+			builtinDesc: "One switch per directory: a switched-off directory is neither scanned nor registered into the session skill catalog; changes apply immediately.",
+			customTitle: "Custom directories",
+			customDesc: "Directories configured here are global and apply to every session; the workspace skill directories are separate and follow each session's working directory.",
+			pathLabel: "Path",
+			labelLabel: "Label",
+			add: "Add",
+			addDesc: "Add one directory (~ or absolute paths allowed); changes apply immediately.",
+			remove: "Remove",
+			needsPath: "Enter a directory path first.",
+			workspaceTitle: "Workspace skills",
+			workspaceDesc: "Scan .agents/skills and .dsh/skills under the active session's working directory (session-bound, separate from the global directories above).",
 			totalLabel: function(n) { return n + " skills"; }
 		};
 		var dictionaries = { zh, en };
@@ -272,6 +308,297 @@ window.__ModuleLoader__.load({
 
 		function isWorkspaceSkill(skill) {
 			return typeof skill.agent === "string" && skill.agent.indexOf("workspace-") === 0;
+		}
+
+		// ---- Settings page (Settings → Skill hub): own authenticated HTTP
+		// route over the settings service, same transport as dsh-secret-firewall.
+		var SETTINGS_ROUTE = "skill-hub/api/settings";
+		function routeUrl(path) {
+			var prefix = globalThis.__DSH_REMOTE_CHANNEL_BOOT__ !== undefined ? "remote/" : "";
+			return new URL(prefix + path.replace(/^\/+/, ""), new URL(".", document.baseURI));
+		}
+		function settingsRequest(method, body) {
+			return fetch(routeUrl(SETTINGS_ROUTE), {
+				method: method,
+				headers: body !== undefined ? { "content-type": "application/json" } : undefined,
+				body: body !== undefined ? JSON.stringify(body) : undefined,
+			}).then(function(response) {
+				return response.json().then(function(payload) {
+					if (!response.ok || payload.ok === false) {
+						throw new Error(payload && payload.error ? String(payload.error.message ?? payload.error.code) : "HTTP " + response.status);
+					}
+					return payload;
+				});
+			});
+		}
+
+		var SETTINGS_CSS = [
+			".shset-page { color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; max-width: 640px; }",
+			".shset-title { font-size: 15px; font-weight: 600; margin: 0 0 4px; }",
+			".shset-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); }",
+			".shset-row-main { min-width: 0; }",
+			".shset-row-title { font-weight: 600; }",
+			".shset-row-desc { color: var(--dsw-alias-label-secondary); font-size: 12px; margin-top: 2px; }",
+			".shset-path { font-size: 11px; color: var(--dsw-alias-state-idle-primary); word-break: break-all; margin-top: 2px; }",
+			".shset-switch { flex: none; width: 38px; height: 22px; border-radius: 11px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); position: relative; cursor: pointer; padding: 0; margin-top: 2px; }",
+			".shset-switch[aria-checked=\"true\"] { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }",
+			".shset-switch[disabled] { cursor: default; opacity: .6; }",
+			".shset-switch-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--dsw-alias-bg-base); transition: left .15s ease; }",
+			".shset-switch[aria-checked=\"true\"] .shset-switch-knob { left: 18px; }",
+			".shset-input { min-width: 0; font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; padding: 4px 8px; }",
+			".shset-input:focus { outline: none; border-color: var(--dsw-alias-brand-primary); }",
+			".shset-input[data-kind=\"path\"] { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }",
+			".shset-input[data-kind=\"label\"] { width: 140px; flex: none; }",
+			".shset-custom-fields { display: flex; align-items: center; gap: 6px; margin-top: 6px; min-width: 0; }",
+			".shset-button { flex: none; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; border-radius: 7px; padding: 4px 10px; cursor: pointer; }",
+			".shset-button:hover { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }",
+			".shset-button[disabled] { cursor: default; opacity: .6; }",
+			".shset-note { color: var(--dsw-alias-label-secondary); font-size: 12px; margin-top: 8px; }",
+			".shset-error { color: var(--dsw-alias-state-error-primary); font-size: 12px; margin-top: 8px; }",
+			".shset-ok { color: var(--dsw-alias-state-success-primary); font-size: 12px; margin-top: 8px; }",
+		].join("\n");
+
+		function SettingsSwitch(props) {
+			return React.createElement("button", {
+				type: "button",
+				className: "shset-switch",
+				role: "switch",
+				"aria-checked": props.enabled ? "true" : "false",
+				disabled: props.disabled === true,
+				onClick: props.onToggle,
+			}, React.createElement("span", { className: "shset-switch-knob" }));
+		}
+
+		function SettingsHubPage() {
+			var viewState = React.useState(undefined);
+			var view = viewState[0];
+			var setView = viewState[1];
+			var builtInsState = React.useState([]);
+			var builtIns = builtInsState[0];
+			var setBuiltIns = builtInsState[1];
+			var failedState = React.useState(null);
+			var failed = failedState[0];
+			var setFailed = failedState[1];
+			var busyState = React.useState(false);
+			var busy = busyState[0];
+			var setBusy = busyState[1];
+			var savedAtState = React.useState(0);
+			var savedAt = savedAtState[0];
+			var setSavedAt = savedAtState[1];
+			var errorState = React.useState(null);
+			var error = errorState[0];
+			var setError = errorState[1];
+			var noticeState = React.useState(null);
+			var notice = noticeState[0];
+			var setNotice = noticeState[1];
+			var addPathState = React.useState("");
+			var addPath = addPathState[0];
+			var setAddPath = addPathState[1];
+			var addLabelState = React.useState("");
+			var addLabel = addLabelState[0];
+			var setAddLabel = addLabelState[1];
+			var labelDraftsState = React.useState({});
+			var labelDrafts = labelDraftsState[0];
+			var setLabelDrafts = labelDraftsState[1];
+			var pathDraftsState = React.useState({});
+			var pathDrafts = pathDraftsState[0];
+			var setPathDrafts = pathDraftsState[1];
+			var viewRef = React.useRef(undefined);
+			viewRef.current = view;
+
+			var refresh = React.useCallback(function() {
+				return settingsRequest("GET").then(function(payload) {
+					setFailed(null);
+					setView({ value: payload.view && payload.view.value || {}, revision: payload.view && payload.view.revision, writable: payload.view.writable !== false });
+					setBuiltIns(Array.isArray(payload.builtIns) ? payload.builtIns : []);
+				}).catch(function(err) {
+					setFailed(String(err && err.message || err));
+				});
+			}, []);
+			React.useEffect(function() { refresh(); }, [refresh]);
+
+			var saveDirs = React.useCallback(function(nextEntries) {
+				var current = viewRef.current;
+				if (current === undefined || current.writable === false) return Promise.resolve(false);
+				setBusy(true);
+				setError(null);
+				return settingsRequest("POST", { patch: { dirs: nextEntries }, expectedRevision: current.revision }).then(function(payload) {
+					setView({ value: payload.view && payload.view.value || {}, revision: payload.view && payload.view.revision, writable: payload.view.writable !== false });
+					setBuiltIns(Array.isArray(payload.builtIns) ? payload.builtIns : []);
+					setSavedAt(Date.now());
+					return true;
+				}).catch(function(err) {
+					setError(String(err && err.message || err));
+					return refresh().then(function() { return false; });
+				}).finally(function() { setBusy(false); });
+			}, [refresh]);
+
+			// The server classifies every configured entry: `builtin` carries the
+			// built-in root id it toggles, or null for a custom directory.
+			var entries = Array.isArray(view && view.value && view.value.dirs) ? view.value.dirs.slice() : [];
+			var writable = view !== undefined && view.writable === true;
+
+			var flash = function(message) {
+				setNotice(message);
+				window.setTimeout(function() { setNotice(null); }, 2000);
+			};
+			var commit = function(nextEntries, doneMessage) {
+				void saveDirs(nextEntries.map(function(entry) {
+					return { path: entry.path, enabled: entry.enabled !== false, label: entry.label || "" };
+				})).then(function(ok) { if (ok === true && doneMessage !== undefined) flash(doneMessage); });
+			};
+
+			var toggleBuiltin = function(row) {
+				var kept = entries.filter(function(entry) { return entry.builtin !== row.id; });
+				kept.push({ path: row.path, enabled: !row.enabled, label: "" });
+				commit(kept);
+			};
+			var toggleCustom = function(index) {
+				var next = entries.slice();
+				if (next[index] !== undefined) next[index] = { path: next[index].path, enabled: !(next[index].enabled !== false), label: next[index].label || "" };
+				commit(next);
+			};
+			var removeCustom = function(index) {
+				commit(entries.filter(function(entry, i) { return i !== index; }));
+			};
+			var commitLabel = function(index) {
+				var next = entries.slice();
+				if (next[index] === undefined) return;
+				var draft = labelDrafts["row:" + index];
+				next[index] = { path: next[index].path, enabled: next[index].enabled !== false, label: typeof draft === "string" ? draft.trim() : (next[index].label || "") };
+				setLabelDrafts(function(previous) { var copy = Object.assign({}, previous); delete copy["row:" + index]; return copy; });
+				commit(next);
+			};
+			var commitPath = function(index) {
+				var next = entries.slice();
+				if (next[index] === undefined) return;
+				var draft = pathDrafts["row:" + index];
+				var value = typeof draft === "string" ? draft.trim() : next[index].path;
+				setPathDrafts(function(previous) { var copy = Object.assign({}, previous); delete copy["row:" + index]; return copy; });
+				if (value === "" || value === next[index].path) return;
+				next[index] = { path: value, enabled: next[index].enabled !== false, label: next[index].label || "" };
+				commit(next);
+			};
+			var addDirectory = function() {
+				var path = addPath.trim();
+				if (path === "") { flash(t("needsPath")); return; }
+				var next = entries.slice();
+				next.push({ path: path, enabled: true, label: addLabel.trim() });
+				setAddPath("");
+				setAddLabel("");
+				commit(next);
+			};
+
+			var children = [];
+			children.push(React.createElement("style", null, SETTINGS_CSS));
+			children.push(React.createElement("h2", { className: "shset-title" }, t("nav")));
+			if (failed !== null && view === undefined) {
+				children.push(React.createElement("p", { className: "shset-error" }, t("unavailable") + " " + failed));
+				return React.createElement("div", { className: "shset-page" }, children);
+			}
+			if (view === undefined) {
+				children.push(React.createElement("p", { className: "shset-note" }, t("loading")));
+				return React.createElement("div", { className: "shset-page" }, children);
+			}
+
+			// Built-in directory switches.
+			children.push(React.createElement("div", { className: "shset-row" },
+				React.createElement("div", { className: "shset-row-main" },
+					React.createElement("div", { className: "shset-row-title" }, t("builtinTitle")),
+					React.createElement("div", { className: "shset-row-desc" }, t("builtinDesc")))
+			));
+			for (var b = 0; b < builtIns.length; b++) {
+				(function(row) {
+					children.push(React.createElement("div", { className: "shset-row", key: "builtin:" + row.id + ":" + row.path },
+						React.createElement("div", { className: "shset-row-main" },
+							React.createElement("div", { className: "shset-row-title" }, row.label),
+							React.createElement("div", { className: "shset-path" }, row.path)),
+						React.createElement(SettingsSwitch, { enabled: row.enabled === true, disabled: busy || !writable, onToggle: function() { toggleBuiltin(row); } })
+					));
+				})(builtIns[b]);
+			}
+
+			// Custom directories from the config entries.
+			children.push(React.createElement("div", { className: "shset-row" },
+				React.createElement("div", { className: "shset-row-main" },
+					React.createElement("div", { className: "shset-row-title" }, t("customTitle")),
+					React.createElement("div", { className: "shset-row-desc" }, t("customDesc")))
+			));
+			var customCount = 0;
+			for (var e = 0; e < entries.length; e++) {
+				(function(entry, index) {
+					if (entry.builtin !== null && entry.builtin !== undefined) return;
+					customCount += 1;
+					var labelValue = labelDrafts["row:" + index] !== undefined ? labelDrafts["row:" + index] : (entry.label || "");
+					var pathValue = pathDrafts["row:" + index] !== undefined ? pathDrafts["row:" + index] : entry.path;
+					var fields = React.createElement("div", { className: "shset-custom-fields" },
+						React.createElement(SettingsSwitch, { enabled: entry.enabled !== false, disabled: busy || !writable, onToggle: function() { toggleCustom(index); } }),
+						React.createElement("input", {
+							className: "shset-input", "data-kind": "path", spellCheck: false,
+							value: pathValue, placeholder: t("pathLabel"), disabled: busy || !writable,
+							onChange: function(event) { setPathDrafts(function(previous) { return Object.assign({}, previous, { ["row:" + index]: event.target.value }); }); },
+							onBlur: function() { commitPath(index); },
+						}),
+						React.createElement("input", {
+							className: "shset-input", "data-kind": "label", spellCheck: false,
+							value: labelValue, placeholder: t("labelLabel"), disabled: busy || !writable,
+							onChange: function(event) { setLabelDrafts(function(previous) { return Object.assign({}, previous, { ["row:" + index]: event.target.value }); }); },
+							onBlur: function() { commitLabel(index); },
+						}),
+						React.createElement("button", { type: "button", className: "shset-button", disabled: busy || !writable, onClick: function() { removeCustom(index); } }, t("remove"))
+					);
+					var main = React.createElement("div", { className: "shset-row-main" }, fields);
+					children.push(React.createElement("div", { className: "shset-row", key: "custom:" + index + ":" + entry.path }, main));
+				})(entries[e], e);
+			}
+
+			// Add-one-directory form.
+			children.push(React.createElement("div", { className: "shset-row" },
+				React.createElement("div", { className: "shset-row-main" },
+					React.createElement("div", { className: "shset-row-title" }, t("add")),
+					React.createElement("div", { className: "shset-row-desc" }, t("addDesc")),
+					React.createElement("div", { className: "shset-custom-fields" },
+						React.createElement("input", {
+							className: "shset-input", "data-kind": "path", spellCheck: false,
+							value: addPath, placeholder: t("pathLabel"), disabled: busy || !writable,
+							onChange: function(event) { setAddPath(event.target.value); },
+						}),
+						React.createElement("input", {
+							className: "shset-input", "data-kind": "label", spellCheck: false,
+							value: addLabel, placeholder: t("labelLabel"), disabled: busy || !writable,
+							onChange: function(event) { setAddLabel(event.target.value); },
+						}),
+						React.createElement("button", { type: "button", className: "shset-button", disabled: busy || !writable, onClick: addDirectory }, t("add")))),
+				null
+			));
+
+			// Workspace master switch (workspace directories are separate).
+			var workspaceEnabled = view.value.workspaceScan !== false;
+			children.push(React.createElement("div", { className: "shset-row" },
+				React.createElement("div", { className: "shset-row-main" },
+					React.createElement("div", { className: "shset-row-title" }, t("workspaceTitle")),
+					React.createElement("div", { className: "shset-row-desc" }, t("workspaceDesc"))),
+				React.createElement(SettingsSwitch, {
+					enabled: workspaceEnabled, disabled: busy || !writable,
+					onToggle: function() {
+						var current = viewRef.current;
+						if (current === undefined || current.writable === false) return;
+						setBusy(true);
+						setError(null);
+						settingsRequest("POST", { patch: { workspaceScan: !workspaceEnabled }, expectedRevision: current.revision }).then(function(payload) {
+							setView({ value: payload.view && payload.view.value || {}, revision: payload.view && payload.view.revision, writable: payload.view.writable !== false });
+							setSavedAt(Date.now());
+						}).catch(function(err) { setError(String(err && err.message || err)); return refresh(); }).finally(function() { setBusy(false); });
+					}
+				})
+			));
+
+			children.push(React.createElement("div", { className: "shset-note" },
+				view.writable === false ? t("readOnly") : (busy ? t("saving") : (error !== null ? React.createElement("span", { className: "shset-error" }, error) : (savedAt > 0 ? React.createElement("span", { className: "shset-ok" }, t("saved")) : null)))));
+			if (notice !== null) children.push(React.createElement("div", { className: "shset-note" }, notice));
+			if (customCount === 0) children.push(React.createElement("div", { className: "shset-note" }, "—"));
+
+			return React.createElement("div", { className: "shset-page" }, children);
 		}
 
 		function SkillHubPanel(props) {
@@ -574,6 +901,23 @@ window.__ModuleLoader__.load({
 					}
 				};
 			}, "skill-hub: panel tab");
+
+			// Settings → Skill hub: section row + nav icon (same slot family as
+			// dsh-secret-firewall; the page talks to the host's own HTTP route).
+			ctx.effect(() => {
+				ctx.slots.inject("settings.section.icon", () => ctx.slots.register({
+					name: "settings.section.icon",
+					id: "dsh-skill-hub",
+					order: 130,
+					label: () => t("nav"),
+				}, ({ size }) => PanelIcon({ size })));
+				ctx.slots.inject("settings.section", () => ctx.slots.register({
+					name: "settings.section",
+					id: "dsh-skill-hub",
+					order: 130,
+					label: () => t("nav"),
+				}, SettingsHubPage));
+			}, "skill-hub: settings section");
 		}
 
 		var inject = ["slots", "locale", "sessions", "uiConversation"];

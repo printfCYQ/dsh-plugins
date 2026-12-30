@@ -20,7 +20,7 @@
 
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { dirSwitches, expandTilde, parseSkillMeta, AGENT_ROOTS, resolveWorkspaceRoots, dedupeRoots, rootSwitchKey } from './shared.js'
+import { dirSwitches, expandTilde, parseSkillMeta, readField, AGENT_ROOTS, resolveWorkspaceRoots, dedupeRoots, rootSwitchKey } from './shared.js'
 
 /** Registry-facing provider name; must equal every candidate's `provider`. */
 export const CATALOG_PROVIDER_NAME = 'skill-hub'
@@ -33,8 +33,8 @@ export const CATALOG_PROVIDER_NAME = 'skill-hub'
  * @returns root descriptors with registry source labels and ranks.
  */
 export function catalogRoots(config) {
-  const rank = Number.isFinite(config.catalogRank) ? config.catalogRank : 360
-  const wanted = new Set((config.catalogAgents ?? []).map(id => String(id).toLowerCase()))
+  const rank = readField(config.catalogRank, 360)
+  const wanted = new Set((readField(config.catalogAgents, []) ?? []).map(id => String(id).toLowerCase()))
   const switches = dirSwitches(config)
   const roots = []
   const seen = new Set()
@@ -48,7 +48,7 @@ export function catalogRoots(config) {
       roots.push({ path, source: `user-${agent.id}`, rank })
     }
   }
-  for (const dir of config.catalogDirs ?? []) {
+  for (const dir of readField(config.catalogDirs, []) ?? []) {
     const path = expandTilde(String(dir))
     if (switches.get(rootSwitchKey(path)) === false) continue
     if (path === '' || seen.has(path)) continue
@@ -66,8 +66,8 @@ export function catalogRoots(config) {
  *   the workspace registration is disabled or `cwd` is unknown.
  */
 export function workspaceCatalogRoots(config, cwd) {
-  if (config.catalogWorkspace !== true) return []
-  const rank = Number.isFinite(config.catalogRank) ? config.catalogRank : 360
+  if (readField(config.catalogWorkspace, false) !== true) return []
+  const rank = readField(config.catalogRank, 360)
   return resolveWorkspaceRoots(cwd, config).then(roots => roots.map(root => ({
     path: root.path,
     source: root.agent.replace(/^workspace-/, 'project-'),
@@ -170,8 +170,10 @@ export class SkillHubCatalogProvider {
    */
   async list(options = {}) {
     options.signal?.throwIfAborted?.()
-    const roots = [...this.roots]
-    if (this.config.catalogWorkspace === true && typeof options?.cwd === 'string') {
+    // Constructor roots stay (direct instantiation), and the config-driven
+    // roots are recomputed per lookup so settings writes apply live.
+    const roots = [...this.roots, ...catalogRoots(this.config)]
+    if (readField(this.config.catalogWorkspace, false) === true && typeof options?.cwd === 'string') {
       options.signal?.throwIfAborted?.()
       roots.push(...await workspaceCatalogRoots(this.config, options.cwd))
     }
@@ -216,7 +218,8 @@ export class SkillHubCatalogProvider {
  */
 export function installSkillCatalog(ctx, config) {
   const roots = catalogRoots(config)
-  if (roots.length === 0 && config.catalogWorkspace !== true) return 0
+  // Register unconditionally (an empty provider lists nothing): a later
+  // settings write can add roots, and they apply without a restart.
   const warn = message => {
     try {
       ctx.logger?.warn?.(`skill-hub: ${message}`)
@@ -235,7 +238,9 @@ export function installSkillCatalog(ctx, config) {
   }
   try {
     ctx.skills.registerProvider(control => {
-      const provider = new SkillHubCatalogProvider(roots, config)
+      // No constructor roots: the provider recomputes from config per lookup,
+      // so settings writes (adds, toggles, removals) apply live.
+      const provider = new SkillHubCatalogProvider([], config)
       control.signal.addEventListener('abort', () => {
         try {
           ctx.logger?.info?.('skill-hub: catalog provider released')

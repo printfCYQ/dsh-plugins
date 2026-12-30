@@ -23,7 +23,7 @@
 import { join } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
-import { readSkillAt, resolveScanRoots, scanAll } from './shared.js'
+import { readField, readSkillAt, resolveScanRoots, scanAll } from './shared.js'
 import { catalogRoots, CATALOG_PROVIDER_NAME } from './skill-catalog.js'
 
 /** Wire namespace and Cordis service key (they must match). */
@@ -58,7 +58,7 @@ export class SkillHubRemote extends TypertRemoteService {
   /** Scan the global roots plus the workspace roots of `cwd`. */
   async scan(cwd) {
     const { roots, workspaceRootCount } = await resolveScanRoots(this.scanConfig, cwd)
-    const scanned = await scanAll(roots, this.scanConfig.maxDescChars)
+    const scanned = await scanAll(roots, readField(this.scanConfig.maxDescChars, 400))
     const winners = await this.sessionCatalogWinners(cwd)
     const skills = scanned.skills.map(skill => {
       const row = { ...skill, inCatalog: winners !== null ? winners.has(skill.name) : undefined }
@@ -139,7 +139,7 @@ export class SkillHubRemote extends TypertRemoteService {
     const missing = { ok: false, error: 'skill not found; refresh the list' }
     if (typeof globalSkillPath !== 'string' || globalSkillPath === '') return missing
     const { roots } = await resolveScanRoots(this.scanConfig, cwd)
-    const row = await readSkillAt(roots, globalSkillPath, this.scanConfig.maxDescChars)
+    const row = await readSkillAt(roots, globalSkillPath, readField(this.scanConfig.maxDescChars, 400))
     if (row === undefined) return missing
     if (row.status === 'broken') return { ok: false, error: `broken symlink${row.target !== undefined ? ` -> ${row.target}` : ''}` }
     const file = row.kind === 'flat' ? row.path : join(row.path, 'SKILL.md')

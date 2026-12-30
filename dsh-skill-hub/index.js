@@ -29,9 +29,12 @@ import z from '@deepseek-ai/schemastery'
 import { defineTool, ToolArgsError } from '@deepseek-ai/dsh-tools'
 import { installSkillHubRemote } from './lib/remote.js'
 import { installSkillCatalog } from './lib/skill-catalog.js'
-import { readSkillAt, resolveScanRoots, scanAll } from './lib/shared.js'
+import { builtinRootState, readField, readSkillAt, resolveScanRoots, scanAll } from './lib/shared.js'
 
 export const name = 'skill-hub'
+
+/** Settings namespace: this bundle's patch mounts the entry with this id. */
+const SETTINGS_NS = 'dsh-skill-hub'
 
 /**
  * `tools` powers the agent tools; `skills` is the registry the catalog
@@ -50,32 +53,32 @@ export const Config = z.object({
     path: z.string().default(''),
     enabled: z.boolean().default(true),
     label: z.string().default(''),
-  })).default([]),
-  /** Agent ids to skip, e.g. ['magent', 'qoder']. */
-  disabledAgents: z.array(z.string()).default([]),
+  })).default([]).volatile(),
+  /** Agent ids to skip, e.g. ['magent', 'qoder']. Entries in `dirs` win. */
+  disabledAgents: z.array(z.string()).default([]).volatile(),
   /** Longest listed description in characters. */
-  maxDescChars: z.number().step(1).min(80).max(4000).default(400),
+  maxDescChars: z.number().step(1).min(80).max(4000).default(400).volatile(),
   /** Longest returned SKILL.md content in characters. */
-  maxReadChars: z.number().step(1).min(2000).max(400000).default(60000),
+  maxReadChars: z.number().step(1).min(2000).max(400000).default(60000).volatile(),
   /** Scan the session's workspace for project-level skill directories. */
-  workspaceScan: z.boolean().default(true),
+  workspaceScan: z.boolean().default(true).volatile(),
   /** How to place workspace roots: walk up to the nearest `.git`, or use the cwd as-is. */
-  workspaceRoot: z.union(['cwd', 'walk-up']).default('walk-up'),
+  workspaceRoot: z.union(['cwd', 'walk-up']).default('walk-up').volatile(),
   /** Project-relative skill directory segments scanned under the workspace root. */
-  workspaceDirs: z.array(z.string()).default(['.agents/skills', '.dsh/skills']),
+  workspaceDirs: z.array(z.string()).default(['.agents/skills', '.dsh/skills']).volatile(),
   /** Agent ids whose global skill dirs enter the DSH session skill catalog
     * (blue chips, slash menu, `skill` tool). Empty list disables the global part. */
-  catalogAgents: z.array(z.string()).default(['claude']),
+  catalogAgents: z.array(z.string()).default(['claude']).volatile(),
   /** Also register the workspace skill directories into the session catalog
     * (they follow each session's cwd). Off by default: the shipped filesystem
     * provider already registers `<project>/.dsh/skills` and
     * `<project>/.agents/skills`. */
-  catalogWorkspace: z.boolean().default(false),
+  catalogWorkspace: z.boolean().default(false).volatile(),
   /** Extra absolute directories (`~` allowed) registered into the catalog. */
-  catalogDirs: z.array(z.string()).default([]),
+  catalogDirs: z.array(z.string()).default([]).volatile(),
   /** Catalog rank; lower wins name collisions. The shipped filesystem
     * provider's custom roots rank 300. */
-  catalogRank: z.number().step(1).min(1).max(1000).default(360),
+  catalogRank: z.number().step(1).min(1).max(1000).default(360).volatile(),
 })
 
 /** Resolve the calling session's working directory from the exec context. */
@@ -208,7 +211,7 @@ export async function apply(ctx, config) {
     async execute(args, exec) {
       const cwd = await resolveToolCwd(workingDirectory, exec)
       const { roots } = await resolveScanRoots(config, cwd)
-      const { skills, rootStats } = await scanAll(roots, config.maxDescChars)
+      const { skills, rootStats } = await scanAll(roots, readField(config.maxDescChars, 400))
       let rows = skills
       if (typeof args.agent === 'string' && args.agent !== '') {
         const wanted = args.agent.toLowerCase()
@@ -276,14 +279,15 @@ export async function apply(ctx, config) {
     async execute(args, exec) {
       const cwd = await resolveToolCwd(workingDirectory, exec)
       const { roots } = await resolveScanRoots(config, cwd)
+      const maxDescChars = readField(config.maxDescChars, 400)
       let row
       if (typeof args.path === 'string' && args.path !== '') {
         // Direct read: the path came from a listing, so validating it against
         // the scanned roots and reading the single entry avoids a full scan.
-        row = await readSkillAt(roots, args.path, config.maxDescChars)
+        row = await readSkillAt(roots, args.path, maxDescChars)
       } else if (typeof args.name === 'string' && args.name !== '') {
         // Name lookup needs the frontmatter, so it falls back to a full scan.
-        const { skills } = await scanAll(roots, config.maxDescChars)
+        const { skills } = await scanAll(roots, maxDescChars)
         const wanted = args.name.toLowerCase()
         const matches = skills.filter(skill => skill.name.toLowerCase() === wanted)
         if (typeof args.agent === 'string' && args.agent !== '') {
@@ -307,8 +311,9 @@ export async function apply(ctx, config) {
       const file = row.kind === 'flat' ? row.path : join(row.path, 'SKILL.md')
       const raw = await readFile(file, 'utf8')
       const totalChars = raw.length
-      const truncated = totalChars > config.maxReadChars
-      const content = truncated ? raw.slice(0, config.maxReadChars) : raw
+      const maxReadChars = readField(config.maxReadChars, 60000)
+      const truncated = totalChars > maxReadChars
+      const content = truncated ? raw.slice(0, maxReadChars) : raw
       const skill = {
         name: row.name, agent: row.agent, agentLabel: row.agentLabel, path: row.path,
         kind: row.kind, status: row.status, description: row.description,
@@ -319,4 +324,74 @@ export async function apply(ctx, config) {
     },
     presentCall: args => ({ card: 'generic', title: 'Read skill', kind: 'other', rawInput: args }),
   }))
+
+  // Settings page transport: an own authenticated HTTP route over the
+  // settings service (same shape as dsh-secret-firewall). The client
+  // deliberately does not declare the remote injects — a failed inject
+  // would deactivate the whole client module, taking the section with it.
+  ctx.inject(['settings', 'webServer'], (sctx) => {
+    const viewOf = () => {
+      const descriptor = sctx.settings.describe({ redactSecrets: true }).find(row => row.ns === SETTINGS_NS)
+      if (descriptor === undefined) return undefined
+      return {
+        value: descriptor.value ?? {},
+        revision: descriptor.revision,
+        writable: sctx.settings.writable !== false,
+      }
+    }
+    const writeJson = (res, status, payload) => {
+      const body = JSON.stringify(payload)
+      res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body) })
+      res.end(body)
+    }
+    const readBody = (req, limit = 1024 * 1024) => new Promise((resolve, reject) => {
+      const chunks = []
+      let size = 0
+      req.on('data', (chunk) => {
+        size += chunk.length
+        if (size > limit) {
+          reject(new Error('payload too large'))
+          req.destroy()
+          return
+        }
+        chunks.push(chunk)
+      })
+      req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+      req.on('error', reject)
+    })
+    sctx.effect(() => sctx.webServer.register({
+      auth: 'required',
+      kind: 'prefix',
+      path: '/skill-hub/api',
+      handler: async (req, res) => {
+        const method = new URL(req.url ?? '/', 'http://dsh.internal').pathname
+          .slice('/skill-hub/api/'.length)
+        try {
+          if (method === 'settings' && req.method === 'GET') {
+            const view = viewOf()
+            if (view === undefined) {
+              writeJson(res, 404, { ok: false, error: { message: `settings namespace "${SETTINGS_NS}" is not mounted` } })
+              return
+            }
+            writeJson(res, 200, { ok: true, view, builtIns: builtinRootState(config) })
+            return
+          }
+          if (method === 'settings' && req.method === 'POST') {
+            const body = JSON.parse(await readBody(req))
+            const patch = body?.patch
+            if (patch === null || typeof patch !== 'object') {
+              writeJson(res, 400, { ok: false, error: { message: 'a patch object is required' } })
+              return
+            }
+            await sctx.settings.update(SETTINGS_NS, patch, typeof body.expectedRevision === 'number' ? body.expectedRevision : undefined)
+            writeJson(res, 200, { ok: true, view: viewOf(), builtIns: builtinRootState(config) })
+            return
+          }
+          writeJson(res, 404, { ok: false, error: { message: 'unknown method' } })
+        } catch (error) {
+          writeJson(res, 400, { ok: false, error: { message: error instanceof Error ? error.message : String(error) } })
+        }
+      },
+    }), 'skill-hub: settings route')
+  })
 }

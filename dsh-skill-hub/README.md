@@ -51,9 +51,11 @@ dsh plugin --profile <your-profile> add /path/to/dsh-skill-hub
 
 ## Configuration
 
+Everything is configurable in **Settings → Skill hub** (per-directory switches, custom directories with labels, workspace scan — changes apply immediately) or in the plugin's config:
+
 | Field | Default | Meaning |
 |---|---|---|
-| `dirs` | `[]` | One switch per directory: `{ path, enabled, label }` entries (`~` allowed); an entry matching a built-in root toggles it (winning over `disabledAgents`), any other path adds a custom root with `label` as its panel group name. |
+| `dirs` | `[]` | One switch per directory: `{ path, enabled, label }` entries (`~` allowed); an entry matching a built-in root toggles it (winning over `disabledAgents`), any other path adds a custom root with `label` as its panel group name. The settings page edits exactly this list. |
 | `disabledAgents` | `[]` | Agent ids to skip in the scan, e.g. `['magent', 'qoder']`. |
 | `maxDescChars` | `400` | Longest listed description in characters. |
 | `maxReadChars` | `60000` | Longest SKILL.md body `read_skill` returns. |

@@ -49,9 +49,11 @@ dsh plugin --profile <你的 profile> add /path/to/dsh-skill-hub
 
 ## 配置
 
+所有目录开关都可以在「设置 → Skill hub」里调整（每目录独立开关、添加自定义目录、工作区扫描总开关，改完立即生效），也可以直接编辑插件配置：
+
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `dirs` | `[]` | 每个目录一个开关：`{ path, enabled, label }` 条目，允许 `~`；路径命中内置根即开关该根（优先于 `disabledAgents`），其余路径作为自定义目录，`label` 为面板分组名。 |
+| `dirs` | `[]` | 每个目录一个开关：`{ path, enabled, label }` 条目，允许 `~`；路径命中内置根即开关该根（优先于 `disabledAgents`），其余路径作为自定义目录，`label` 为面板分组名。设置页编辑的正是这份列表。 |
 | `disabledAgents` | `[]` | 扫描时跳过的 Agent id,如 `['magent', 'qoder']`。 |
 | `maxDescChars` | `400` | 列表里描述的最长字符数。 |
 | `maxReadChars` | `60000` | `read_skill` 返回正文的最长字符数。 |

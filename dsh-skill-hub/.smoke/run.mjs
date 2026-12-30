@@ -18,6 +18,7 @@
 import assert from 'node:assert/strict'
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { symlink } from 'node:fs/promises'
+import { EventEmitter } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -429,6 +430,7 @@ try {
       skills: {},
       workingDirectory: { get: async () => project },
       logger: { info() {}, warn() {} },
+      inject() {}, // settings wiring has its own test below
     }
     const mod = await import('./index.js')
     await mod.apply(fakeCtx, {
@@ -497,6 +499,71 @@ try {
     assert.equal(alpha.winsCatalog, undefined)
     const read = await svc.read(join(rootDir, 'beta.md'), undefined)
     assert.equal(read.ok, true)
+  })
+
+  await test('settings route wires describe/update and reports builtIns', async () => {
+    let stored = { dirs: [{ path: '~/.claude/skills', enabled: false, label: '' }] }
+    let revision = 3
+    const updates = []
+    let route = null
+    const fakeCtx = {
+      tools: { register() {} },
+      skills: {},
+      workingDirectory: { get: async () => project },
+      logger: { info() {}, warn() {} },
+      inject(deps, fn) {
+        if (!Array.isArray(deps) || !deps.includes('settings') || !deps.includes('webServer')) return
+        fn({
+          effect: register => { if (typeof register === 'function') register() },
+          settings: {
+            writable: true,
+            describe: () => [{ ns: 'dsh-skill-hub', value: stored, revision }],
+            update: async (ns, patch, expected) => {
+              updates.push({ ns, patch, expected })
+              stored = { ...stored, ...patch }
+              revision += 1
+            },
+          },
+          webServer: { register: (r) => { route = r } },
+        })
+      },
+    }
+    const mod = await import('./index.js')
+    // Simulate volatile fields: builtinRootState must read the live reference.
+    await mod.apply(fakeCtx, {
+      maxDescChars: 400, maxReadChars: 60000,
+      dirs: { get: () => stored.dirs },
+      disabledAgents: { get: () => [] },
+    })
+    assert.ok(route, 'webServer route registered')
+    assert.equal(route.path, '/skill-hub/api')
+    assert.equal(route.auth, 'required')
+    const res = { status: 0, body: '', writeHead(status) { this.status = status }, end(body) { this.body = body } }
+    await route.handler({ url: '/skill-hub/api/settings', method: 'GET' }, res)
+    const got = JSON.parse(res.body)
+    assert.equal(got.ok, true, 'GET ok: ' + res.body)
+    assert.equal(got.view.value.dirs[0].path, '~/.claude/skills')
+    assert.equal(got.view.revision, 3)
+    const claude = got.builtIns.find(row => row.id === 'claude')
+    assert.equal(claude.enabled, false, 'GET claude.enabled')
+    assert.equal(claude.switched, true, 'GET claude.switched')
+    const post = new EventEmitter()
+    post.url = '/skill-hub/api/settings'
+    post.method = 'POST'
+    queueMicrotask(() => {
+      post.emit('data', Buffer.from(JSON.stringify({ patch: { dirs: [{ path: rootDir, enabled: true, label: 'Team' }] }, expectedRevision: 3 })))
+      post.emit('end')
+    })
+    await route.handler(post, res)
+    const pushed = JSON.parse(res.body)
+    assert.equal(pushed.ok, true, 'POST ok: ' + res.body)
+    assert.equal(updates.length, 1)
+    assert.equal(updates[0].ns, 'dsh-skill-hub')
+    assert.equal(updates[0].expected, 3)
+    assert.equal(pushed.view.value.dirs[0].label, 'Team', 'POST label')
+    const claudeAfter = pushed.builtIns.find(row => row.id === 'claude')
+    assert.equal(claudeAfter.enabled, true, 'POST claude.enabled')
+    assert.equal(claudeAfter.switched, false, 'POST claude.switched')
   })
 
   await test('buildRoots respects disabledAgents and dirs entries', async () => {

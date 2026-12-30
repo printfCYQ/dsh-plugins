@@ -49,6 +49,20 @@ export const WORKSPACE_SEGMENTS = [
 /** Skill name grammar enforced by the DSH skill registry. */
 export const SKILL_NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
 
+/**
+ * Read one config field that may be a live volatile reference (`.get()`, the
+ * schemastery `.volatile()` shape) or a plain value, falling back when unset.
+ * Every per-call config read goes through this, so a settings write takes
+ * effect immediately without a plugin restart.
+ */
+export function readField(field, fallback) {
+  if (field !== null && typeof field === 'object' && typeof field.get === 'function') {
+    const value = field.get()
+    return value === undefined ? fallback : value
+  }
+  return field === undefined ? fallback : field
+}
+
 /** Clamp `text` to `maxChars` characters with an ellipsis marker. */
 export function clamp(text, maxChars) {
   return text.length > maxChars ? text.slice(0, Math.max(1, maxChars - 1)) + '…' : text
@@ -111,11 +125,12 @@ export function workspaceSegmentId(segment) {
  * @returns root descriptors shaped like `buildRoots` rows, deduplicated.
  */
 export async function resolveWorkspaceRoots(cwd, config = {}) {
-  if (config.workspaceScan === false) return []
+  if (readField(config.workspaceScan, true) === false) return []
   if (typeof cwd !== 'string' || cwd.trim() === '') return []
-  const walkUp = (config.workspaceRoot ?? 'walk-up') !== 'cwd'
-  const segments = Array.isArray(config.workspaceDirs) && config.workspaceDirs.length > 0
-    ? config.workspaceDirs
+  const walkUp = (readField(config.workspaceRoot, 'walk-up') ?? 'walk-up') !== 'cwd'
+  const configuredSegments = readField(config.workspaceDirs, [])
+  const segments = Array.isArray(configuredSegments) && configuredSegments.length > 0
+    ? configuredSegments
     : WORKSPACE_SEGMENTS.map(entry => entry.segment)
   const roots = []
   const seen = new Set()
@@ -367,7 +382,7 @@ export async function readSkillAt(roots, skillPath, maxDescChars) {
  */
 export function dirSwitches(config) {
   const switches = new Map()
-  for (const entry of config.dirs ?? []) {
+  for (const entry of readField(config.dirs, []) ?? []) {
     if (entry === null || typeof entry !== 'object') continue
     if (typeof entry.path !== 'string' || entry.path.trim() === '') continue
     switches.set(rootSwitchKey(entry.path), entry.enabled !== false)
@@ -383,7 +398,7 @@ export function rootSwitchKey(path) {
 /** Display labels for custom dirs entries, keyed like `rootSwitchKey`. */
 function customDirLabels(config) {
   const labels = new Map()
-  for (const entry of config.dirs ?? []) {
+  for (const entry of readField(config.dirs, []) ?? []) {
     if (entry === null || typeof entry !== 'object') continue
     if (typeof entry.path !== 'string' || entry.path.trim() === '') continue
     if (typeof entry.label === 'string' && entry.label.trim() !== '') {
@@ -400,7 +415,7 @@ function customDirLabels(config) {
  * entry follows its agent's `disabledAgents` state.
  */
 export function buildRoots(config) {
-  const disabled = new Set((config.disabledAgents ?? []).map(id => id.toLowerCase()))
+  const disabled = new Set((readField(config.disabledAgents, []) ?? []).map(id => String(id).toLowerCase()))
   const switches = dirSwitches(config)
   const labels = customDirLabels(config)
   const roots = []
@@ -485,4 +500,34 @@ export function dedupeRoots(roots) {
     out.push(root)
   }
   return out
+}
+
+/**
+ * Effective per-directory state for the settings UI: every distinct built-in
+ * root with its switch state — `enabled` is the switch when a `dirs` entry
+ * covers the path, otherwise the agent's `disabledAgents` default; `switched`
+ * says whether an entry exists for it.
+ */
+export function builtinRootState(config) {
+  const disabled = new Set((readField(config.disabledAgents, []) ?? []).map(id => String(id).toLowerCase()))
+  const switches = dirSwitches(config)
+  const rows = []
+  const seen = new Set()
+  for (const agent of AGENT_ROOTS) {
+    for (const dir of agent.dirs) {
+      const path = expandTilde(dir)
+      const key = resolve(path)
+      if (seen.has(key)) continue
+      seen.add(key)
+      const switched = switches.has(key)
+      rows.push({
+        id: agent.id,
+        label: agent.label,
+        path,
+        enabled: switched ? switches.get(key) === true : !disabled.has(agent.id.toLowerCase()),
+        switched,
+      })
+    }
+  }
+  return rows
 }
