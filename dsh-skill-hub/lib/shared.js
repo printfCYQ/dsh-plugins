@@ -434,7 +434,7 @@ export function buildRoots(config) {
     }
   }
   let customIndex = 0
-  for (const entry of config.dirs ?? []) {
+  for (const entry of readField(config.dirs, []) ?? []) {
     if (entry === null || typeof entry !== 'object') continue
     if (typeof entry.path !== 'string' || entry.path.trim() === '') continue
     if (entry.enabled === false) continue

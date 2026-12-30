@@ -597,6 +597,27 @@ try {
     assert.ok(!roots.some(root => root.path === rootDir + '-disabled'))
   })
 
+  await test('buildRoots reads volatile refs (settings live-write shape)', async () => {
+    // The host hands apply() a config whose volatile fields are { get } refs;
+    // every config read must go through readField (regression: the custom
+    // entries loop iterated the raw ref and threw "object is not iterable").
+    const config = {
+      dirs: { get: () => [{ path: rootDir, enabled: true, label: 'Team' }] },
+      disabledAgents: { get: () => ['claude'] },
+      workspaceScan: { get: () => true },
+      workspaceRoot: { get: () => 'walk-up' },
+      workspaceDirs: { get: () => ['.agents/skills', '.dsh/skills'] },
+    }
+    const roots = buildRoots(config)
+    const ids = roots.map(root => root.agent)
+    assert.ok(ids.includes('custom'), 'custom entry resolved through the ref')
+    assert.ok(roots.find(root => root.agent === 'custom').agentLabel === 'Team')
+    assert.ok(ids.includes('codex'), 'built-ins still listed')
+    assert.ok(!ids.includes('claude'), 'disabledAgents honored through the ref')
+    const { roots: merged } = await resolveScanRoots(config, project)
+    assert.ok(merged.length >= 2)
+  })
+
   await test('catalogRoots drops switched-off directories', async () => {
     const config = {
       catalogAgents: ['claude', 'codex'],
