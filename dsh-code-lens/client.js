@@ -2,7 +2,7 @@ window.__ModuleLoader__.load({
   id: 'dsh-code-lens',
   factory(require) {
     const React = require('react');
-    const { useState, useId, useEffect, useSyncExternalStore } = React;
+    const { useState, useId, useEffect, useRef, useLayoutEffect, useSyncExternalStore } = React;
     const h = React.createElement;
 
     /** Locale namespace for the layer's visible text. */
@@ -64,6 +64,21 @@ window.__ModuleLoader__.load({
 
     /** Built-in defaults, used whenever the settings route is unreachable. */
     const DEFAULTS = { thresholdLines: DEFAULT_THRESHOLD_LINES, gutterDefault: false, excludedLangs: [] };
+
+    /** Nearest scrollable ancestor, for keeping the viewport anchored across layout changes. */
+    function findScrollParent(el) {
+      let node = el && el.parentElement;
+      while (node) {
+        if (typeof getComputedStyle === 'function') {
+          const overflowY = getComputedStyle(node).overflowY;
+          if ((overflowY === 'auto' || overflowY === 'scroll' || overflowY === 'overlay') && node.scrollHeight > node.clientHeight) {
+            return node;
+          }
+        }
+        node = node.parentElement;
+      }
+      return typeof document !== 'undefined' && document.scrollingElement ? document.scrollingElement : null;
+    }
 
     /**
      * Prefix-safe route URL: resolves against the page's own directory so a
@@ -294,6 +309,25 @@ window.__ModuleLoader__.load({
       const { lang, code, streaming, children, t } = props;
       const snap = useSyncExternalStore(settingsStore.subscribe, settingsStore.getSnapshot);
       const cfg = snapConfig(snap);
+      const wrapRef = useRef(null);
+      const pendingAnchor = useRef(null);
+      /** Remember where the wrapper sits in the viewport so the toggle can restore it after the layout change. */
+      const captureAnchor = () => {
+        const el = wrapRef.current;
+        if (!el || typeof el.getBoundingClientRect !== 'function') return;
+        const scroller = findScrollParent(el);
+        if (!scroller || typeof scroller.scrollTop !== 'number') return;
+        pendingAnchor.current = { scroller, top: el.getBoundingClientRect().top };
+      };
+      // After a toggle's DOM settles, shift the scroll container so the wrapper
+      // keeps its viewport position (expand/collapse/gutter all change height).
+      useLayoutEffect(() => {
+        const anchor = pendingAnchor.current;
+        if (!anchor || !wrapRef.current || typeof wrapRef.current.getBoundingClientRect !== 'function') return;
+        pendingAnchor.current = null;
+        const delta = wrapRef.current.getBoundingClientRect().top - anchor.top;
+        if (delta !== 0) anchor.scroller.scrollTop += delta;
+      });
       const key = fenceKey(lang, code);
       const [expanded, setExpanded] = useState(() => expandedMemory.get(key) === true);
       const [gutterOn, setGutterOn] = useState(() => cfg.gutterDefault === true);
@@ -306,16 +340,20 @@ window.__ModuleLoader__.load({
       const folded = plan.fold && !expanded;
       const gutterActive = gutterOn && plan.gutter;
       if (gutterOn && !plan.gutter) setGutterOn(false);
-      const toggleExpanded = () => setExpanded((value) => {
-        rememberExpanded(key, !value);
-        return !value;
-      });
+      const toggleExpanded = () => {
+        captureAnchor();
+        setExpanded((value) => {
+          rememberExpanded(key, !value);
+          return !value;
+        });
+      };
       const label = typeof t === 'function'
         ? (folded ? t('fold.expand', { lines: plan.lineCount }) : t('fold.collapse'))
         : (folded ? `Expand all (${plan.lineCount} lines)` : 'Collapse');
       const gutterLabel = typeof t === 'function' ? t('linenumbers') : 'Line numbers';
       const fullscreenLabel = typeof t === 'function' ? t('fullscreen') : 'Fullscreen';
       const wrapperProps = {
+        ref: wrapRef,
         className: 'cl-wrap' + (gutterActive ? ' cl-linenum' : ''),
         'data-cl-folded': folded || undefined,
         style: { '--cl-ln-width': `${Math.max(2, String(plan.lineCount).length)}ch` },
@@ -342,7 +380,10 @@ window.__ModuleLoader__.load({
             type: 'button',
             className: 'cl-toggle',
             'aria-pressed': gutterActive,
-            onClick: () => setGutterOn((value) => !value),
+            onClick: () => {
+              captureAnchor();
+              setGutterOn((value) => !value);
+            },
           }, gutterLabel),
           h('button', {
             type: 'button',

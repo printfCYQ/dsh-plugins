@@ -87,6 +87,8 @@ const reactStub = {
   useState(init) { return [typeof init === 'function' ? init() : init, () => {}] },
   useId() { return 'cl-smoke-0' },
   useEffect(fn) { return fn() },
+  useRef(init) { return { current: init } },
+  useLayoutEffect(fn) { return fn() },
   useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot() },
 }
 const loaded = []

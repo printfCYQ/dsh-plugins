@@ -29,6 +29,7 @@ Code blocks in agent conversations easily run hundreds of lines: finding anythin
 | Fullscreen viewer | Foldable blocks gain a 全屏 action; the frame-wide overlay shows the fence body with copy and close (Escape works) |
 | Copy selection as code block | The floating selection pill gains an action that copies the selected text wrapped in a ```markdown fence, then dismisses itself |
 | Folding memory | Expanded blocks stay expanded when the virtualized conversation remounts them (content-keyed, capped, in-memory) |
+| Scroll anchoring | Expand/collapse/gutter toggles keep the viewport position — the wrapper's place is captured before the layout change and restored after |
 | Preferences | Settings → General → Display: fold threshold, line-numbers default, and excluded languages; writes apply live |
 
 Zero-intrusion contract: a fence the lens does not enhance renders the host's DOM directly — the layer adds no DOM at all. With or without the plugin, short code blocks look identical.
