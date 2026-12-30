@@ -1,0 +1,4 @@
+# dsh-skill-hub: aggregates global + workspace skill directories behind two read-only tools.
+- insert:
+    - id: dsh-skill-hub
+      name: dsh-skill-hub

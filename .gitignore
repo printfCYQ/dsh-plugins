@@ -10,6 +10,8 @@ id_ed25519*
 **/.smoke/node_modules/
 dsh-secret-firewall/.smoke/index.js
 dsh-code-lens/.smoke/client.copy.mjs
+dsh-skill-hub/.smoke/index.js
+dsh-skill-hub/.smoke/lib/
 
 # Local document-draft artifacts
 draft_*/
@@ -21,3 +23,4 @@ dsh-code-lens/.smoke/host.copy.mjs
 
 # 打包产物
 dsh-code-lens/*.tgz
+dsh-skill-hub/*.tgz
