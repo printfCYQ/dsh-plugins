@@ -10,9 +10,9 @@
 
 | Plugin | What it does | Status |
 |---|---|---|
-| [dsh-secret-firewall](./dsh-secret-firewall/) | Secret firewall: masks API keys and tokens in tool results and step messages, and confirms before tools read sensitive files; ships its own settings page | [![npm](https://img.shields.io/npm/v/dsh-secret-firewall)](https://www.npmjs.com/package/dsh-secret-firewall) · in the plugin market |
-| [dsh-code-lens](./dsh-code-lens/) | Code lens: folds long chat code blocks, surfaces fence meta, and adds line numbers on demand; pure client plugin, the host's code rendering stays untouched | [![npm](https://img.shields.io/npm/v/dsh-code-lens)](https://www.npmjs.com/package/dsh-code-lens) · in the plugin market |
-| [dsh-agent-skill-hub](./dsh-agent-skill-hub/) | Skill hub: aggregates coding agents' global skill directories plus the workspace's project skills as two read-only agent tools, a right-sidebar panel, and optional skill-catalog registration | [![npm](https://img.shields.io/npm/v/dsh-agent-skill-hub)](https://www.npmjs.com/package/dsh-agent-skill-hub) · in the plugin market |
+| [dsh-secret-firewall](./dsh-secret-firewall/) | Secret firewall: masks API keys and tokens in tool results and step messages, and confirms before tools read sensitive files; ships its own settings page | [![npm](https://img.shields.io/npm/v/dsh-secret-firewall)](https://www.npmjs.com/package/dsh-secret-firewall) · plugin-market PR open |
+| [dsh-code-lens](./dsh-code-lens/) | Code lens: folds long chat code blocks, surfaces fence meta, and adds line numbers on demand; pure client plugin, the host's code rendering stays untouched | [![npm](https://img.shields.io/npm/v/dsh-code-lens)](https://www.npmjs.com/package/dsh-code-lens) · plugin-market PR open |
+| [dsh-agent-skill-hub](./dsh-agent-skill-hub/) | Skill hub: aggregates coding agents' global skill directories plus the workspace's project skills as two read-only agent tools, a right-sidebar panel, and optional skill-catalog registration | [![npm](https://img.shields.io/npm/v/dsh-agent-skill-hub)](https://www.npmjs.com/package/dsh-agent-skill-hub) · plugin-market PR open |
 
 ## Layout
 
