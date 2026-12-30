@@ -243,7 +243,8 @@ const statusOut = rows.find(({ def }) => def.id === 'code-lens-status').comp({ t
 assert.equal(statusOut, null, 'ready store renders no status note')
 settingsStore.update({ status: 'unavailable', value: undefined, revision: undefined, writable: false })
 const statusDown = rows.find(({ def }) => def.id === 'code-lens-status').comp({ t })
-assert.equal(statusDown.props.children, 'settings.unavailable', 'unavailable store renders the status note (the fake t passes the key through)')
+const statusKids = Array.isArray(statusDown.props.children) ? statusDown.props.children : [statusDown.props.children]
+assert.equal(statusKids[1], 'settings.unavailable', 'unavailable store renders the status note (the fake t passes the key through)')
 
 // 7e. Folding memory (V4c): content-keyed, survives remounts, capped.
 const { fenceKey, rememberExpanded, expandedMemory, EXPANDED_MEMORY_CAP } = mod.__test

@@ -296,6 +296,51 @@ window.__ModuleLoader__.load({
     ].join('\n');
 
     /**
+     * Styles carried by the settings rows themselves: the rows must look
+     * right on ANY surface at ANY time — including before the conversation
+     * has rendered an enhanced fence (the lens layer's own <style> only
+     * exists while one does).
+     */
+    const ROWS_STYLE = [
+      '.cl-pref-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; }',
+      '.cl-pref-text { min-width: 0; }',
+      '.cl-pref-title { font-weight: 600; }',
+      '.cl-pref-desc { color: var(--dsw-alias-label-secondary); font-size: 12px; margin-top: 2px; }',
+      '.cl-pref-select { font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 4px 8px; cursor: pointer; }',
+      '.cl-pref-input { font: inherit; font-size: 12px; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; padding: 4px 8px; width: 200px; }',
+      '.cl-pref-input:focus { outline: none; border-color: var(--dsw-alias-brand-primary); }',
+      '.cl-switch { flex: none; width: 38px; height: 22px; border-radius: 11px; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); position: relative; cursor: pointer; padding: 0; }',
+      '.cl-switch[aria-checked="true"] { background: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }',
+      '.cl-switch-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--dsw-alias-bg-base); transition: left .15s ease; }',
+      '.cl-switch[aria-checked="true"] .cl-switch-knob { left: 18px; }',
+      '.cl-pref-note { color: var(--dsw-alias-label-secondary); font-size: 12px; margin-top: 8px; }',
+    ].join('\n');
+
+    /** Styles for the fullscreen viewer, carried by the viewer itself. */
+    const FS_STYLE = [
+      '.cl-fs-backdrop { position: fixed; inset: 0; z-index: 50; background: color-mix(in srgb, var(--dsw-alias-bg-base) 72%, transparent); pointer-events: auto; display: flex; align-items: center; justify-content: center; padding: 24px; }',
+      '.cl-fs-card { display: flex; flex-direction: column; width: min(1100px, 92vw); max-height: 88vh; background: var(--dsw-alias-markdown-code-block); border: 1px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-lg, 12px); overflow: hidden; }',
+      '.cl-fs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 14px; background: var(--dsw-alias-markdown-code-block-banner); font-size: 11px; line-height: 18px; -webkit-user-select: none; user-select: none; }',
+      '.cl-fs-lang { font-family: var(--ds-font-family-code); color: var(--dsw-alias-label-primary); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }',
+      '.cl-fs-actions { display: flex; gap: 8px; flex: none; }',
+      '.cl-fs-body { flex: 1 1 auto; overflow: auto; padding: 16px; }',
+      '.cl-fs-body pre { margin: 0; font: var(--dsw-font-markdown-code-block); color: var(--dsw-alias-label-primary); white-space: pre; }',
+    ].join('\n');
+
+    /** Inline styles for the selection-pill button: it renders inside the host's pill, where no plugin stylesheet is guaranteed. */
+    const SELECTION_BTN_STYLE = {
+      display: 'inline-block',
+      font: 'inherit',
+      fontSize: '12px',
+      color: 'var(--dsw-alias-label-secondary)',
+      background: 'none',
+      border: 'none',
+      padding: '4px 8px',
+      cursor: 'pointer',
+      whiteSpace: 'nowrap',
+    };
+
+    /**
      * The lens layer around one Markdown fence. Zero-intrusion default: a
      * fence with nothing to show renders the host's block untouched — the
      * layer adds no DOM at all. Enhancements wrap the host block exactly
@@ -426,6 +471,7 @@ window.__ModuleLoader__.load({
       return h('button', {
         type: 'button',
         className: 'cl-selection-btn',
+        style: SELECTION_BTN_STYLE,
         'data-action-ongoing': copied || undefined,
         'aria-label': typeof t === 'function' ? t('copyFence') : 'Copy as code block',
         onClick: onCopy,
@@ -468,6 +514,7 @@ window.__ModuleLoader__.load({
         'aria-label': typeof t === 'function' ? t('fullscreen') : 'Fullscreen',
         onClick: () => fullscreenStore.close(),
       },
+      h('style', null, FS_STYLE),
       h('div', { className: 'cl-fs-card', onClick: (event) => event.stopPropagation() },
         h('div', { className: 'cl-fs-head' },
           h('div', { className: 'cl-fs-lang' }, snap.lang),
@@ -480,6 +527,7 @@ window.__ModuleLoader__.load({
     /** Two-column preference row shell shared by the three settings rows. */
     function prefRow(title, description, control) {
       return h('div', { className: 'cl-pref-row' },
+        h('style', null, ROWS_STYLE),
         h('div', { className: 'cl-pref-text' },
           h('div', { className: 'cl-pref-title' }, title),
           h('div', { className: 'cl-pref-desc' }, description)),
@@ -547,7 +595,7 @@ window.__ModuleLoader__.load({
       if (snap.status === 'ready') return null;
       const text = snap.status === 'unavailable' ? t('settings.unavailable') : '';
       if (text === '') return null;
-      return h('div', { className: 'cl-pref-note' }, text);
+      return h('div', { className: 'cl-pref-note' }, h('style', null, ROWS_STYLE), text);
     }
 
     return {
