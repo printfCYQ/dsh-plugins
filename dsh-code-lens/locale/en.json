@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Code lens",
+    "title": "dsh-code-lens",
     "description": "Folds long chat code blocks, surfaces fence meta, and adds line numbers on demand — the host's own code rendering stays untouched.",
     "detail": "docs/DETAIL.md"
   }

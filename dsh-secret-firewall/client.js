@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
     ];
 
     const EN = {
-      nav: 'Secret firewall',
+      nav: 'dsh-secret-firewall',
       loading: 'Loading settings…',
       unavailable: 'The settings service is not reachable; edit the profile patch instead.',
       readOnly: 'The settings service is not accepting writes right now.',
