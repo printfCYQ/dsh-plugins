@@ -24,3 +24,7 @@ dsh-code-lens/.smoke/host.copy.mjs
 # 打包产物
 dsh-code-lens/*.tgz
 dsh-agent-skill-hub/*.tgz
+
+# 技能测试夹具(本地)
+.dsh/skills/test-*
+.agents/skills/test-*
