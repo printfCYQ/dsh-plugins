@@ -39,6 +39,11 @@ window.__ModuleLoader__.load({
 			quoteBusy: "输入框正忙，稍后再试",
 			quoteNoSession: "当前无会话",
 			quoteFailed: "引用失败",
+			quotePlainTitle: "引用（未入目录：将以纯文本插入，不会变蓝）",
+			quotePlain: "该技能未入会话目录，/名称 会以纯文本插入（不会变蓝）。要让该目录的技能可被 / 引用：设置 → Skill hub，打开它的「目录」开关后刷新页面。",
+			scanLabel: "扫描",
+			catalogLabel: "目录",
+			catalogHint: "「目录」开关打开后，该目录的技能进入会话技能目录，输入 /名称 会变蓝；拨动后刷新页面（或新开会话）生效。",
 			inCatalog: "已入目录",
 			inCatalogHint: "已注册进当前会话的技能目录：输入 /名称 即可直接引用",
 			invalidName: "名称不合规",
@@ -85,6 +90,11 @@ window.__ModuleLoader__.load({
 			quoteBusy: "Composer is busy; try again shortly",
 			quoteNoSession: "No active session",
 			quoteFailed: "Quote failed",
+			quotePlainTitle: "Quote (not in catalog: inserts plain text, no chip)",
+			quotePlain: "This skill is not in the session catalog; /name is inserted as plain text (no chip). To make this directory's skills /-invocable: Settings → Skill hub, switch its Catalog on, then refresh.",
+			scanLabel: "Scan",
+			catalogLabel: "Catalog",
+			catalogHint: "With the catalog switch on, this directory's skills enter the session skill catalog and /name turns blue; refresh the page (or start a new session) after toggling.",
 			inCatalog: "in catalog",
 			inCatalogHint: "Registered into this session's skill catalog; typing /name quotes it directly",
 			invalidName: "invalid name",
@@ -353,6 +363,9 @@ window.__ModuleLoader__.load({
 			".shset-button { flex: none; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; border-radius: 7px; padding: 4px 10px; cursor: pointer; }",
 			".shset-button:hover { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }",
 			".shset-button[disabled] { cursor: default; opacity: .6; }",
+			".shset-switches { display: flex; gap: 12px; align-items: center; flex: none; }",
+			".shset-mini { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: var(--dsw-alias-label-secondary); }",
+			".sh-item-quote[data-plain=\"true\"] { opacity: .55; }",
 			".shset-note { color: var(--dsw-alias-label-secondary); font-size: 12px; margin-top: 8px; }",
 			".shset-error { color: var(--dsw-alias-state-error-primary); font-size: 12px; margin-top: 8px; }",
 			".shset-ok { color: var(--dsw-alias-state-success-primary); font-size: 12px; margin-top: 8px; }",
@@ -417,12 +430,12 @@ window.__ModuleLoader__.load({
 			}, []);
 			React.useEffect(function() { refresh(); }, [refresh]);
 
-			var saveDirs = React.useCallback(function(nextEntries) {
+			var savePatch = React.useCallback(function(patch) {
 				var current = viewRef.current;
 				if (current === undefined || current.writable === false) return Promise.resolve(false);
 				setBusy(true);
 				setError(null);
-				return settingsRequest("POST", { patch: { dirs: nextEntries }, expectedRevision: current.revision }).then(function(payload) {
+				return settingsRequest("POST", { patch: patch, expectedRevision: current.revision }).then(function(payload) {
 					setView({ value: payload.view && payload.view.value || {}, revision: payload.view && payload.view.revision, writable: payload.view.writable !== false });
 					setBuiltIns(Array.isArray(payload.builtIns) ? payload.builtIns : []);
 					setSavedAt(Date.now());
@@ -432,6 +445,29 @@ window.__ModuleLoader__.load({
 					return refresh().then(function() { return false; });
 				}).finally(function() { setBusy(false); });
 			}, [refresh]);
+			var saveDirs = React.useCallback(function(nextEntries) {
+				return savePatch({ dirs: nextEntries });
+			}, [savePatch]);
+			var catalogAgentsOf = function() {
+				var value = viewRef.current && viewRef.current.value;
+				return Array.isArray(value && value.catalogAgents) ? value.catalogAgents.map(String) : [];
+			};
+			var catalogDirsOf = function() {
+				var value = viewRef.current && viewRef.current.value;
+				return Array.isArray(value && value.catalogDirs) ? value.catalogDirs.map(String) : [];
+			};
+			var toggleBuiltinCatalog = function(row) {
+				var current = catalogAgentsOf();
+				var has = current.some(function(id) { return id.toLowerCase() === row.id.toLowerCase(); });
+				var next = has ? current.filter(function(id) { return id.toLowerCase() !== row.id.toLowerCase(); }) : current.concat([row.id]);
+				void savePatch({ catalogAgents: next });
+			};
+			var toggleCustomCatalog = function(entry) {
+				var current = catalogDirsOf();
+				var has = current.some(function(dir) { return dir === entry.path; });
+				var next = has ? current.filter(function(dir) { return dir !== entry.path; }) : current.concat([entry.path]);
+				void savePatch({ catalogDirs: next });
+			};
 
 			// The server classifies every configured entry: `builtin` carries the
 			// built-in root id it toggles, or null for a custom directory.
@@ -509,11 +545,19 @@ window.__ModuleLoader__.load({
 			));
 			for (var b = 0; b < builtIns.length; b++) {
 				(function(row) {
+					var inCatalog = catalogAgentsOf().some(function(id) { return id.toLowerCase() === row.id.toLowerCase(); });
 					children.push(React.createElement("div", { className: "shset-row", key: "builtin:" + row.id + ":" + row.path },
 						React.createElement("div", { className: "shset-row-main" },
 							React.createElement("div", { className: "shset-row-title" }, row.label),
 							React.createElement("div", { className: "shset-path" }, row.path)),
-						React.createElement(SettingsSwitch, { enabled: row.enabled === true, disabled: busy || !writable, onToggle: function() { toggleBuiltin(row); } })
+						React.createElement("div", { className: "shset-switches" },
+							React.createElement("label", { className: "shset-mini" },
+								React.createElement(SettingsSwitch, { enabled: row.enabled === true, disabled: busy || !writable, onToggle: function() { toggleBuiltin(row); } }),
+								React.createElement("span", null, t("scanLabel"))),
+							React.createElement("label", { className: "shset-mini", title: t("catalogHint") },
+								React.createElement(SettingsSwitch, { enabled: inCatalog, disabled: busy || !writable, onToggle: function() { toggleBuiltinCatalog(row); } }),
+								React.createElement("span", null, t("catalogLabel")))
+						)
 					));
 				})(builtIns[b]);
 			}
@@ -531,8 +575,12 @@ window.__ModuleLoader__.load({
 					customCount += 1;
 					var labelValue = labelDrafts["row:" + index] !== undefined ? labelDrafts["row:" + index] : (entry.label || "");
 					var pathValue = pathDrafts["row:" + index] !== undefined ? pathDrafts["row:" + index] : entry.path;
+					var inCatalogDir = catalogDirsOf().some(function(dir) { return dir === entry.path; });
 					var fields = React.createElement("div", { className: "shset-custom-fields" },
 						React.createElement(SettingsSwitch, { enabled: entry.enabled !== false, disabled: busy || !writable, onToggle: function() { toggleCustom(index); } }),
+						React.createElement("label", { className: "shset-mini", title: t("catalogHint") },
+							React.createElement(SettingsSwitch, { enabled: inCatalogDir, disabled: busy || !writable, onToggle: function() { toggleCustomCatalog(entry); } }),
+							React.createElement("span", null, t("catalogLabel"))),
 						React.createElement("input", {
 							className: "shset-input", "data-kind": "path", spellCheck: false,
 							value: pathValue, placeholder: t("pathLabel"), disabled: busy || !writable,
@@ -635,12 +683,14 @@ window.__ModuleLoader__.load({
 
 			var quote = React.useCallback(function(skill) {
 				var outcome = quoteToChat(ctx, sessionId, skill.name);
-				var message = outcome === "ok" ? null
-					: outcome === "busy" ? t("quoteBusy")
+				var failure = outcome === "busy" ? t("quoteBusy")
 					: outcome === "no-session" ? t("quoteNoSession")
+					: outcome === "ok" ? null
 					: t("quoteFailed");
+				var effective = outcome === "ok" && skill.inCatalog === true && skill.winsCatalog !== false;
+				var message = failure !== null ? failure : (effective ? null : t("quotePlain"));
 				setNotice(message);
-				if (message !== null) window.setTimeout(function() { setNotice(null); }, 2000);
+				if (message !== null) window.setTimeout(function() { setNotice(null); }, failure !== null ? 2000 : 5000);
 			}, [ctx, sessionId, setNotice]);
 
 			var skills = data.state.skills;
@@ -743,7 +793,8 @@ window.__ModuleLoader__.load({
 								nameBadge,
 								React.createElement("button", {
 									className: "sh-item-quote",
-									title: t("quote"),
+									title: skill.inCatalog === true && skill.winsCatalog !== false ? t("quote") : t("quotePlainTitle"),
+									"data-plain": skill.inCatalog === true && skill.winsCatalog !== false ? "false" : "true",
 									onClick: function(event) {
 										event.stopPropagation();
 										quote(skill);
