@@ -10,8 +10,8 @@
 
 | 插件 | 简介 | 状态 |
 |---|---|---|
-| [dsh-secret-firewall](./dsh-secret-firewall/) | 密钥防火墙：遮蔽工具结果与步进消息中的密钥令牌，读取敏感文件前先确认；自带设置页 | [npm](https://www.npmjs.com/package/dsh-secret-firewall) · 已上架市场收录流程 |
-| [dsh-code-lens](./dsh-code-lens/) | 代码镜头：折叠会话中的超长代码块、展示 fence meta、按需行号；纯客户端，宿主代码渲染保持原样 | 开发中（V1） |
+| [dsh-secret-firewall](./dsh-secret-firewall/) | 密钥防火墙：遮蔽工具结果与步进消息中的密钥令牌，读取敏感文件前先确认；自带设置页 | [![npm](https://img.shields.io/npm/v/dsh-secret-firewall)](https://www.npmjs.com/package/dsh-secret-firewall) · 市场已收录 |
+| [dsh-code-lens](./dsh-code-lens/) | 代码镜头：折叠会话中的超长代码块、展示 fence meta、按需行号；纯客户端，宿主代码渲染保持原样 | [![npm](https://img.shields.io/npm/v/dsh-code-lens)](https://www.npmjs.com/package/dsh-code-lens) · 市场已收录 |
 
 ## 目录结构
 

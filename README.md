@@ -10,8 +10,8 @@
 
 | Plugin | What it does | Status |
 |---|---|---|
-| [dsh-secret-firewall](./dsh-secret-firewall/) | Secret firewall: masks API keys and tokens in tool results and step messages, and confirms before tools read sensitive files; ships its own settings page | [npm](https://www.npmjs.com/package/dsh-secret-firewall) · published |
-| [dsh-code-lens](./dsh-code-lens/) | Code lens: folds long chat code blocks, surfaces fence meta, and adds line numbers on demand; pure client plugin, the host's code rendering stays untouched | in development (V1) |
+| [dsh-secret-firewall](./dsh-secret-firewall/) | Secret firewall: masks API keys and tokens in tool results and step messages, and confirms before tools read sensitive files; ships its own settings page | [![npm](https://img.shields.io/npm/v/dsh-secret-firewall)](https://www.npmjs.com/package/dsh-secret-firewall) · in the plugin market |
+| [dsh-code-lens](./dsh-code-lens/) | Code lens: folds long chat code blocks, surfaces fence meta, and adds line numbers on demand; pure client plugin, the host's code rendering stays untouched | [![npm](https://img.shields.io/npm/v/dsh-code-lens)](https://www.npmjs.com/package/dsh-code-lens) · in the plugin market |
 
 ## Layout
 
