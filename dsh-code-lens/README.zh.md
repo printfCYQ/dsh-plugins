@@ -99,8 +99,8 @@ dsh plugin --profile <你的profile> add /path/to/dsh-code-lens
 | [0.1.0](https://www.npmjs.com/package/dsh-code-lens/v/0.1.0) | 折叠：阈值决策、流式/math/action-card 排除、零侵入契约 |
 | [0.2.0](https://www.npmjs.com/package/dsh-code-lens/v/0.2.0) | meta 信息条、CSS 行号 + 条内开关 |
 | [0.3.0](https://www.npmjs.com/package/dsh-code-lens/v/0.3.0) | 偏好设置：自有受保护路由 + 模块级 store + 通用显示组三行 |
-| [0.4.1](https://www.npmjs.com/package/dsh-code-lens/v/0.4.1) | 选区复制为代码块、全屏查看器（shell.overlay）、折叠记忆、滚动锚定（当前版本） |
-| 0.4.2 | 设置行样式自包含——修复新表面/新会话下设置页裸样式 |
+| [0.4.1](https://www.npmjs.com/package/dsh-code-lens/v/0.4.1) | 选区复制为代码块、全屏查看器（shell.overlay）、折叠记忆、滚动锚定 |
+| [0.4.2](https://www.npmjs.com/package/dsh-code-lens/v/0.4.2) | 设置行样式自包含——修复新表面/新会话下设置页裸样式（当前版本） |
 
 ## 设计说明
 
