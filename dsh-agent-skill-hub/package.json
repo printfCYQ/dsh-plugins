@@ -1,5 +1,5 @@
 {
-  "name": "dsh-skill-hub",
+  "name": "dsh-agent-skill-hub",
   "version": "1.3.1",
   "description": "Skill hub: aggregates coding agents' global skill directories plus the workspace's project-level skills as two read-only agent tools, a right-sidebar panel, and optional session skill-catalog registration.",
   "license": "MIT",
@@ -7,7 +7,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/printfCYQ/dsh-plugins.git",
-    "directory": "dsh-skill-hub"
+    "directory": "dsh-agent-skill-hub"
   },
   "keywords": [
     "dsh",

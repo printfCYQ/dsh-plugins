@@ -1,5 +1,5 @@
 /**
- * Skill catalog provider for dsh-skill-hub.
+ * Skill catalog provider for dsh-agent-skill-hub.
  *
  * Registers the configured agents' global skill directories — and, when
  * `catalogWorkspace` is enabled, the current workspace's project-level skill

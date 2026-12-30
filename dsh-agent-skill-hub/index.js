@@ -1,5 +1,5 @@
 /**
- * dsh-skill-hub — read-only aggregation of the coding agents' global skill
+ * dsh-agent-skill-hub — read-only aggregation of the coding agents' global skill
  * directories plus the current workspace's project-level skill directories.
  *
  * Registers two model-facing tools on `ctx.tools`:
@@ -20,7 +20,7 @@
  *
  * Scanning happens per call; nothing is written and nothing is watched. Every
  * root is read-only.
- * @module dsh-skill-hub
+ * @module dsh-agent-skill-hub
  */
 
 import { join } from 'node:path'
@@ -34,7 +34,7 @@ import { builtinRootState, readField, readSkillAt, resolveScanRoots, scanAll } f
 export const name = 'skill-hub'
 
 /** Settings namespace: this bundle's patch mounts the entry with this id. */
-const SETTINGS_NS = 'dsh-skill-hub'
+const SETTINGS_NS = 'dsh-agent-skill-hub'
 
 /**
  * `tools` powers the agent tools; `skills` is the registry the catalog

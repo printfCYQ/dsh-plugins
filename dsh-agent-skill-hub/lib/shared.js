@@ -1,5 +1,5 @@
 /**
- * Shared scanning core for dsh-skill-hub: the agent root table, the
+ * Shared scanning core for dsh-agent-skill-hub: the agent root table, the
  * workspace root resolution, the flat-frontmatter parser and the read-only
  * root scanner. Used by the agent tools, the panel Remote service and the
  * skill catalog provider, so all of them see the same roots and the same

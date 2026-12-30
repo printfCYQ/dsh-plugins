@@ -1,9 +1,11 @@
 <div align="center">
   <img src="./icon.svg" width="56" height="56" alt="Skill hub icon" />
-  <h1>dsh-skill-hub</h1>
+  <h1>dsh-agent-skill-hub</h1>
   <p><b>DeepSeek Harness 的技能枢纽 —— 全部 Coding Agent 的技能与工作区技能,汇成两个只读工具、一个右侧栏面板和会话技能目录</b></p>
 
   <p>
+    <a href="https://www.npmjs.com/package/dsh-agent-skill-hub"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-agent-skill-hub" /></a>
+    <p>
     <a href="https://github.com/printfCYQ/dsh-plugins/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/printfCYQ/dsh-plugins" /></a>
     <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
     <a href="https://github.com/deepseek-ai/deepseek-harness"><img alt="Supported DSH versions: 0.3.0-rc.5+" src="https://img.shields.io/badge/DSH-0.3.0--rc.5%2B-4d6bfe" /></a>
@@ -36,15 +38,15 @@
 **从 npm / 插件市场**:
 
 ```sh
-dsh plugin --profile <你的 profile> add dsh-skill-hub@latest
+dsh plugin --profile <你的 profile> add dsh-agent-skill-hub@latest
 ```
 
 或在 DeepSeek Harness 插件市场搜索 *Skill hub* 一键安装。
 
-**从本地目录**:在 DeepSeek Harness 中打开「插件 → 添加插件」,选择本仓库的 `dsh-skill-hub/` 目录;或命令行:
+**从本地目录**:在 DeepSeek Harness 中打开「插件 → 添加插件」,选择本仓库的 `dsh-agent-skill-hub/` 目录;或命令行:
 
 ```sh
-dsh plugin --profile <你的 profile> add /path/to/dsh-skill-hub
+dsh plugin --profile <你的 profile> add /path/to/dsh-agent-skill-hub
 ```
 
 ## 配置
@@ -75,7 +77,7 @@ dsh plugin --profile <你的 profile> add /path/to/dsh-skill-hub
 ## 开发
 
 ```sh
-node .smoke/run.mjs   # 35 项断言:扫描器、目录 provider、桩包下的插件导入
+node .smoke/run.mjs   # 45 项断言:扫描器、目录 provider、桩包下的插件导入
 ```
 
 冒烟测试自举所需桩包(gitignore),纯 Node 可跑,无需安装 DSH。

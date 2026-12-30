@@ -1,4 +1,4 @@
-# dsh-skill-hub · 技能枢纽
+# dsh-agent-skill-hub · 技能枢纽
 
 把本机各 Coding Agent 的全局技能目录与当前会话的工作区技能目录,只读聚合给三个表面:模型可调的 `list_skills` / `read_skill` 两个工具、右侧栏「Skills 总览」可视化面板,以及可选的会话技能目录注册(注册后 `/名称` 可直引)。每次调用实时扫描,不写入任何目录。
 

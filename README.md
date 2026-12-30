@@ -12,7 +12,7 @@
 |---|---|---|
 | [dsh-secret-firewall](./dsh-secret-firewall/) | Secret firewall: masks API keys and tokens in tool results and step messages, and confirms before tools read sensitive files; ships its own settings page | [![npm](https://img.shields.io/npm/v/dsh-secret-firewall)](https://www.npmjs.com/package/dsh-secret-firewall) · in the plugin market |
 | [dsh-code-lens](./dsh-code-lens/) | Code lens: folds long chat code blocks, surfaces fence meta, and adds line numbers on demand; pure client plugin, the host's code rendering stays untouched | [![npm](https://img.shields.io/npm/v/dsh-code-lens)](https://www.npmjs.com/package/dsh-code-lens) · in the plugin market |
-| [dsh-skill-hub](./dsh-skill-hub/) | Skill hub: aggregates coding agents' global skill directories plus the workspace's project skills as two read-only agent tools, a right-sidebar panel, and optional skill-catalog registration | 🚧 in development (not yet on npm) |
+| [dsh-agent-skill-hub](./dsh-agent-skill-hub/) | Skill hub: aggregates coding agents' global skill directories plus the workspace's project skills as two read-only agent tools, a right-sidebar panel, and optional skill-catalog registration | [![npm](https://img.shields.io/npm/v/dsh-agent-skill-hub)](https://www.npmjs.com/package/dsh-agent-skill-hub) · in the plugin market |
 
 ## Layout
 
@@ -20,7 +20,7 @@
 dsh-plugin/
 ├── dsh-secret-firewall/   # Secret firewall (plugin + repo README + smoke tests)
 ├── dsh-code-lens/         # Code lens (plugin + design docs + smoke tests)
-├── dsh-skill-hub/         # Skill hub (agent tools + panel + catalog registration + smoke tests)
+├── dsh-agent-skill-hub/         # Skill hub (agent tools + panel + catalog registration + smoke tests)
 └── .github/workflows/     # CI: syntax checks, manifest validation, smoke tests for both
 ```
 
@@ -31,7 +31,7 @@ Each plugin directory carries its own manifest (`dsh.bundle` / `dsh.client` in `
 ```sh
 node dsh-secret-firewall/.smoke/run.mjs   # secret firewall smoke (22 assertions)
 node dsh-code-lens/.smoke/run.mjs         # code lens smoke
-node dsh-skill-hub/.smoke/run.mjs         # skill hub smoke (35 assertions)
+node dsh-agent-skill-hub/.smoke/run.mjs         # skill hub smoke (45 assertions)
 ```
 
 The smoke harnesses bootstrap their own stub packages (gitignored) and run with plain Node — no DSH installation needed.

@@ -1,9 +1,11 @@
 <div align="center">
   <img src="./icon.svg" width="56" height="56" alt="Skill hub icon" />
-  <h1>dsh-skill-hub</h1>
+  <h1>dsh-agent-skill-hub</h1>
   <p><b>A skill hub for DeepSeek Harness — every coding agent's skills and your workspace's skills in two read-only tools, a right-sidebar panel, and the session skill catalog</b></p>
 
   <p>
+    <a href="https://www.npmjs.com/package/dsh-agent-skill-hub"><img alt="npm version" src="https://img.shields.io/npm/v/dsh-agent-skill-hub" /></a>
+    <p>
     <a href="https://github.com/printfCYQ/dsh-plugins/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/printfCYQ/dsh-plugins" /></a>
     <a href="https://opensource.org/licenses/MIT"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
     <a href="https://github.com/deepseek-ai/deepseek-harness"><img alt="Supported DSH versions: 0.3.0-rc.5+" src="https://img.shields.io/badge/DSH-0.3.0--rc.5%2B-4d6bfe" /></a>
@@ -38,15 +40,15 @@ Requires DSH 0.3.0-rc.5 or later.
 **From npm / the plugin market**:
 
 ```sh
-dsh plugin --profile <your-profile> add dsh-skill-hub@latest
+dsh plugin --profile <your-profile> add dsh-agent-skill-hub@latest
 ```
 
 Or search *Skill hub* in the DeepSeek Harness plugin market and install with one click.
 
-**From a local directory**: in DeepSeek Harness, open **Plugins → Add plugin** and pick this repository's `dsh-skill-hub/` directory. Or from the command line:
+**From a local directory**: in DeepSeek Harness, open **Plugins → Add plugin** and pick this repository's `dsh-agent-skill-hub/` directory. Or from the command line:
 
 ```sh
-dsh plugin --profile <your-profile> add /path/to/dsh-skill-hub
+dsh plugin --profile <your-profile> add /path/to/dsh-agent-skill-hub
 ```
 
 ## Configuration
@@ -77,7 +79,7 @@ Everything is configurable in **Settings → Skill hub** (per-directory switches
 ## Development
 
 ```sh
-node .smoke/run.mjs   # 35 assertions over the scanner, the catalog provider, and the stubbed plugin import
+node .smoke/run.mjs   # 45 assertions over the scanner, the catalog provider, and the stubbed plugin import
 ```
 
 The smoke harness bootstraps its own stub packages (gitignored) and runs with plain Node — no DSH installation needed.

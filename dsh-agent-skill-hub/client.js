@@ -9,7 +9,7 @@
  */
 
 window.__ModuleLoader__.load({
-	id: "dsh-skill-hub",
+	id: "dsh-agent-skill-hub",
 	factory: (require) => {
 		var module = { exports: {} };
 		var exports = module.exports;
@@ -18,8 +18,8 @@ window.__ModuleLoader__.load({
 
 		var NS = "skill-hub";
 		var REMOTE_NAMESPACE = "skillHub";
-		var PAGE_KIND = "dsh-skill-hub:panel";
-		var PAGE_ID = "dsh-skill-hub/panel";
+		var PAGE_KIND = "dsh-agent-skill-hub:panel";
+		var PAGE_ID = "dsh-agent-skill-hub/panel";
 
 		var zh = {
 			title: "Skills 总览",
@@ -52,7 +52,7 @@ window.__ModuleLoader__.load({
 			shadowedHint: "该名称在当前会话技能目录中可引用，但生效的是另一个同名副本；/名称 实际加载的不是本条目。",
 			workspaceLabel: "工作区",
 			workspaceCwdHint: "工作区根目录",
-			nav: "dsh-skill-hub",
+			nav: "dsh-agent-skill-hub",
 			loading: "正在加载设置…",
 			unavailable: "设置服务不可达，请改在 profile patch 中编辑。",
 			readOnly: "设置服务当前不接受写入。",
@@ -103,7 +103,7 @@ window.__ModuleLoader__.load({
 			shadowedHint: "The name is invocable in this session's catalog, but another same-name copy is the effective one; /name does not load this entry.",
 			workspaceLabel: "Workspace",
 			workspaceCwdHint: "Workspace root",
-			nav: "dsh-skill-hub",
+			nav: "dsh-agent-skill-hub",
 			loading: "Loading settings…",
 			unavailable: "The settings service is not reachable; edit the profile patch instead.",
 			readOnly: "The settings service is not accepting writes right now.",
@@ -958,13 +958,13 @@ window.__ModuleLoader__.load({
 			ctx.effect(() => {
 				ctx.slots.inject("settings.section.icon", () => ctx.slots.register({
 					name: "settings.section.icon",
-					id: "dsh-skill-hub",
+					id: "dsh-agent-skill-hub",
 					order: 130,
 					label: () => t("nav"),
 				}, ({ size }) => PanelIcon({ size })));
 				ctx.slots.inject("settings.section", () => ctx.slots.register({
 					name: "settings.section",
-					id: "dsh-skill-hub",
+					id: "dsh-agent-skill-hub",
 					order: 130,
 					label: () => t("nav"),
 				}, SettingsHubPage));

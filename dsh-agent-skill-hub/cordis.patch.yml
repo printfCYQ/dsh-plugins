@@ -1,0 +1,4 @@
+# dsh-agent-skill-hub: aggregates global + workspace skill directories behind two read-only tools.
+- insert:
+    - id: dsh-agent-skill-hub
+      name: dsh-agent-skill-hub

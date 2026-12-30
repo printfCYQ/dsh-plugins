@@ -1,5 +1,5 @@
 /**
- * Smoke tests for dsh-skill-hub — pure-logic tests for lib/shared.js
+ * Smoke tests for dsh-agent-skill-hub — pure-logic tests for lib/shared.js
  * (global + workspace roots) + lib/skill-catalog.js, plus a stubbed smoke
  * import of index.js / lib/remote.js.
  *
@@ -517,7 +517,7 @@ try {
           effect: register => { if (typeof register === 'function') register() },
           settings: {
             writable: true,
-            describe: () => [{ ns: 'dsh-skill-hub', value: stored, revision }],
+            describe: () => [{ ns: 'dsh-agent-skill-hub', value: stored, revision }],
             update: async (ns, patch, expected) => {
               updates.push({ ns, patch, expected })
               stored = { ...stored, ...patch }
@@ -558,7 +558,7 @@ try {
     const pushed = JSON.parse(res.body)
     assert.equal(pushed.ok, true, 'POST ok: ' + res.body)
     assert.equal(updates.length, 1)
-    assert.equal(updates[0].ns, 'dsh-skill-hub')
+    assert.equal(updates[0].ns, 'dsh-agent-skill-hub')
     assert.equal(updates[0].expected, 3)
     assert.equal(pushed.view.value.dirs[0].label, 'Team', 'POST label')
     const claudeAfter = pushed.builtIns.find(row => row.id === 'claude')
