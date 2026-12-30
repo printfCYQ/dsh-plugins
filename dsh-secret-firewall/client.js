@@ -50,7 +50,7 @@ window.__ModuleLoader__.load({
       textareaHint: 'One entry per line; changes save when the field loses focus.',
     };
     const ZH = {
-      nav: '密钥防火墙',
+      nav: 'dsh-secret-firewall',
       loading: '正在加载设置…',
       unavailable: '设置服务不可用，请改在 profile patch 中编辑。',
       readOnly: '设置服务当前不接受写入。',

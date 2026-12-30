@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "密钥防火墙",
+    "title": "dsh-secret-firewall",
     "description": "自动遮蔽工具结果和进入会话的消息中的 API 密钥、令牌和私钥；工具读取 .env、id_rsa 等敏感文件前先向你确认。加入 maskAllowPaths 的路径在工具结果中保留真实值；拦截动作、路径模式与自定义密钥正则均可在插件配置中调整。"
   }
 }
