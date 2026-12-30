@@ -40,12 +40,10 @@ window.__ModuleLoader__.load({
 			quoteNoSession: "当前无会话",
 			quoteFailed: "引用失败",
 			quotePlainTitle: "引用（未入目录：将以纯文本插入，不会变蓝）",
-			quotePlain: "该技能未入会话目录，/名称 会以纯文本插入（不会变蓝）。要让该目录的技能可被 / 引用：设置 → Skill hub，打开它的「目录」开关后刷新页面。",
+			quotePlain: "该技能未入会话目录，/名称 会以纯文本插入（不会变蓝）。要让该目录的技能可被 / 引用：设置 → Skill hub，打开它的「扫描」开关后刷新页面。",
 			scanLabel: "扫描",
-			catalogLabel: "入目录",
-			catalogHint: "「入目录」不影响面板列表：它决定该目录的技能是否进入会话技能目录——输入 /名称 变蓝、进斜杠菜单、点引用变 chip。拨动后刷新页面（或新开会话）生效；验证方式：开 codex 的「入目录」→ 刷新 → 输入 /test-codex-hello 变蓝。",
-			switchesDesc: "两个开关管不同的事：「扫描」= 出现在面板与 list_skills 列表里；「入目录」= 输入 /名称 变蓝（斜杠菜单、引用变 chip）。面板列表只受「扫描」影响，不会因「入目录」变化。",
-			builtinDesc: "每个目录两个开关：「扫描」控制是否出现在面板与 list_skills；「入目录」控制 /名称 是否变蓝。开启立即生效。",
+			switchesDesc: "每目录一个「扫描」开关：开 = 面板与 list_skills 可见，且 /名称 变蓝（同步进会话技能目录）；关 = 两者都消失。拨动后刷新页面（变蓝部分）生效。",
+			builtinDesc: "每个目录一个「扫描」开关：开 = 面板与工具可见且 /名称 变蓝；关 = 两者都消失。",
 			inCatalog: "已入目录",
 			inCatalogHint: "已注册进当前会话的技能目录：输入 /名称 即可直接引用",
 			invalidName: "名称不合规",
@@ -92,11 +90,9 @@ window.__ModuleLoader__.load({
 			quoteNoSession: "No active session",
 			quoteFailed: "Quote failed",
 			quotePlainTitle: "Quote (not in catalog: inserts plain text, no chip)",
-			quotePlain: "This skill is not in the session catalog; /name is inserted as plain text (no chip). To make this directory's skills /-invocable: Settings → Skill hub, switch its Catalog on, then refresh.",
+			quotePlain: "This skill is not in the session catalog; /name is inserted as plain text (no chip). To make this directory's skills /-invocable: Settings → Skill hub, switch its Scan on, then refresh.",
 			scanLabel: "Scan",
-			catalogLabel: "In catalog",
-			catalogHint: "The catalog switch does not change any list: it decides whether this directory's skills enter the session skill catalog — /name turns blue, joins the slash menu, and quoting yields a chip. Refresh the page (or start a new session) after toggling.",
-			switchesDesc: "The two switches control different things: Scan = appears in the panel and list_skills; In catalog = /name turns blue (slash menu, chip on quote). The panel list only follows Scan — it will not change when you toggle In catalog.",
+			switchesDesc: "One switch per directory: on = visible in the panel and list_skills, and /name turns blue (catalog membership synced); off = both gone. Refresh the page (for the blue part) after toggling.",
 			inCatalog: "in catalog",
 			inCatalogHint: "Registered into this session's skill catalog; typing /name quotes it directly",
 			invalidName: "invalid name",
@@ -112,7 +108,7 @@ window.__ModuleLoader__.load({
 			saving: "Saving…",
 			saved: "Saved",
 			builtinTitle: "Directory switches",
-			builtinDesc: "Two switches per directory: Scan controls the panel and list_skills; In catalog controls whether /name turns blue. Changes apply immediately.",
+			builtinDesc: "One switch per directory: on = visible in the panel and tools, and /name turns blue; off = both gone.",
 			customTitle: "Custom directories",
 			customDesc: "Directories configured here are global and apply to every session; the workspace skill directories are separate and follow each session's working directory.",
 			pathLabel: "Path",
@@ -365,8 +361,6 @@ window.__ModuleLoader__.load({
 			".shset-button { flex: none; border: 1px solid var(--dsw-alias-border-l2); background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font: inherit; font-size: 12px; border-radius: 7px; padding: 4px 10px; cursor: pointer; }",
 			".shset-button:hover { color: var(--dsw-alias-brand-primary); border-color: var(--dsw-alias-brand-primary); }",
 			".shset-button[disabled] { cursor: default; opacity: .6; }",
-			".shset-switches { display: flex; gap: 12px; align-items: center; flex: none; }",
-			".shset-mini { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; color: var(--dsw-alias-label-secondary); }",
 			".sh-item-quote[data-plain=\"true\"] { opacity: .55; }",
 			".shset-note { color: var(--dsw-alias-label-secondary); font-size: 12px; margin-top: 8px; }",
 			".shset-error { color: var(--dsw-alias-state-error-primary); font-size: 12px; margin-top: 8px; }",
@@ -461,46 +455,44 @@ window.__ModuleLoader__.load({
 			var catalogDirsOf = function() {
 				return catalogEffective.dirs;
 			};
-			var toggleBuiltinCatalog = function(row) {
-				var current = catalogAgentsOf();
-				var has = current.some(function(id) { return id.toLowerCase() === row.id.toLowerCase(); });
-				var next = has ? current.filter(function(id) { return id.toLowerCase() !== row.id.toLowerCase(); }) : current.concat([row.id]);
-				void savePatch({ catalogAgents: next });
-			};
-			var toggleCustomCatalog = function(entry) {
-				var current = catalogDirsOf();
-				var has = current.some(function(dir) { return dir === entry.path; });
-				var next = has ? current.filter(function(dir) { return dir !== entry.path; }) : current.concat([entry.path]);
-				void savePatch({ catalogDirs: next });
-			};
-
-			// The server classifies every configured entry: `builtin` carries the
-			// built-in root id it toggles, or null for a custom directory.
+			// One switch per directory: scan and catalog membership stay in sync —
+			// on = panel/tools visible AND /name blue; off = both gone.
 			var entries = Array.isArray(view && view.value && view.value.dirs) ? view.value.dirs.slice() : [];
 			var writable = view !== undefined && view.writable === true;
-
+			var normalize = function(entry) { return { path: entry.path, enabled: entry.enabled !== false, label: entry.label || "" }; };
 			var flash = function(message) {
 				setNotice(message);
 				window.setTimeout(function() { setNotice(null); }, 2000);
 			};
-			var commit = function(nextEntries, doneMessage) {
-				void saveDirs(nextEntries.map(function(entry) {
-					return { path: entry.path, enabled: entry.enabled !== false, label: entry.label || "" };
-				})).then(function(ok) { if (ok === true && doneMessage !== undefined) flash(doneMessage); });
+			var commit = function(nextEntries, extraPatch) {
+				void savePatch(Object.assign({ dirs: nextEntries.map(normalize) }, extraPatch || {})).then(function(ok) {});
 			};
-
 			var toggleBuiltin = function(row) {
+				var nextOn = !(row.enabled === true);
 				var kept = entries.filter(function(entry) { return entry.builtin !== row.id; });
-				kept.push({ path: row.path, enabled: !row.enabled, label: "" });
-				commit(kept);
+				kept.push({ path: row.path, enabled: nextOn, label: "" });
+				var agents = catalogAgentsOf().slice();
+				var has = agents.some(function(id) { return id.toLowerCase() === row.id.toLowerCase(); });
+				if (nextOn && !has) agents.push(row.id);
+				if (!nextOn && has) agents = agents.filter(function(id) { return id.toLowerCase() !== row.id.toLowerCase(); });
+				commit(kept, { catalogAgents: agents });
 			};
 			var toggleCustom = function(index) {
 				var next = entries.slice();
-				if (next[index] !== undefined) next[index] = { path: next[index].path, enabled: !(next[index].enabled !== false), label: next[index].label || "" };
-				commit(next);
+				if (next[index] === undefined) return;
+				var nextOn = !(next[index].enabled !== false);
+				next[index] = { path: next[index].path, enabled: nextOn, label: next[index].label || "" };
+				var dirs = catalogDirsOf().slice();
+				var has = dirs.some(function(dir) { return dir === next[index].path; });
+				if (nextOn && !has) dirs.push(next[index].path);
+				if (!nextOn && has) dirs = dirs.filter(function(dir) { return dir !== next[index].path; });
+				commit(next, { catalogDirs: dirs });
 			};
 			var removeCustom = function(index) {
-				commit(entries.filter(function(entry, i) { return i !== index; }));
+				var removed = entries[index];
+				var rest = entries.filter(function(entry, i) { return i !== index; });
+				var dirs = catalogDirsOf().filter(function(dir) { return removed === undefined || dir !== removed.path; });
+				commit(rest, { catalogDirs: dirs });
 			};
 			var commitLabel = function(index) {
 				var next = entries.slice();
@@ -517,8 +509,12 @@ window.__ModuleLoader__.load({
 				var value = typeof draft === "string" ? draft.trim() : next[index].path;
 				setPathDrafts(function(previous) { var copy = Object.assign({}, previous); delete copy["row:" + index]; return copy; });
 				if (value === "" || value === next[index].path) return;
+				var oldPath = next[index].path;
 				next[index] = { path: value, enabled: next[index].enabled !== false, label: next[index].label || "" };
-				commit(next);
+				var dirs = catalogDirsOf().slice();
+				var renamed = dirs.some(function(dir) { return dir === oldPath; });
+				if (renamed) dirs = dirs.map(function(dir) { return dir === oldPath ? value : dir; });
+				commit(next, { catalogDirs: dirs });
 			};
 			var addDirectory = function() {
 				var path = addPath.trim();
@@ -551,19 +547,11 @@ window.__ModuleLoader__.load({
 			));
 			for (var b = 0; b < builtIns.length; b++) {
 				(function(row) {
-					var inCatalog = catalogAgentsOf().some(function(id) { return id.toLowerCase() === row.id.toLowerCase(); });
-					children.push(React.createElement("div", { className: "shset-row", key: "builtin:" + row.id + ":" + row.path },
+				children.push(React.createElement("div", { className: "shset-row", key: "builtin:" + row.id + ":" + row.path },
 						React.createElement("div", { className: "shset-row-main" },
 							React.createElement("div", { className: "shset-row-title" }, row.label),
 							React.createElement("div", { className: "shset-path" }, row.path)),
-						React.createElement("div", { className: "shset-switches" },
-							React.createElement("label", { className: "shset-mini" },
-								React.createElement(SettingsSwitch, { enabled: row.enabled === true, disabled: busy || !writable, onToggle: function() { toggleBuiltin(row); } }),
-								React.createElement("span", null, t("scanLabel"))),
-							React.createElement("label", { className: "shset-mini", title: t("catalogHint") },
-								React.createElement(SettingsSwitch, { enabled: inCatalog, disabled: busy || !writable, onToggle: function() { toggleBuiltinCatalog(row); } }),
-								React.createElement("span", null, t("catalogLabel")))
-						)
+						React.createElement(SettingsSwitch, { enabled: row.enabled === true, disabled: busy || !writable, onToggle: function() { toggleBuiltin(row); } })
 					));
 				})(builtIns[b]);
 			}
@@ -581,12 +569,8 @@ window.__ModuleLoader__.load({
 					customCount += 1;
 					var labelValue = labelDrafts["row:" + index] !== undefined ? labelDrafts["row:" + index] : (entry.label || "");
 					var pathValue = pathDrafts["row:" + index] !== undefined ? pathDrafts["row:" + index] : entry.path;
-					var inCatalogDir = catalogDirsOf().some(function(dir) { return dir === entry.path; });
 					var fields = React.createElement("div", { className: "shset-custom-fields" },
 						React.createElement(SettingsSwitch, { enabled: entry.enabled !== false, disabled: busy || !writable, onToggle: function() { toggleCustom(index); } }),
-						React.createElement("label", { className: "shset-mini", title: t("catalogHint") },
-							React.createElement(SettingsSwitch, { enabled: inCatalogDir, disabled: busy || !writable, onToggle: function() { toggleCustomCatalog(entry); } }),
-							React.createElement("span", null, t("catalogLabel"))),
 						React.createElement("input", {
 							className: "shset-input", "data-kind": "path", spellCheck: false,
 							value: pathValue, placeholder: t("pathLabel"), disabled: busy || !writable,
