@@ -51,7 +51,7 @@ dsh plugin --profile <你的 profile> add /path/to/dsh-skill-hub
 
 | 字段 | 默认值 | 含义 |
 |---|---|---|
-| `extraDirs` | `[]` | 额外扫描的技能根目录(允许 `~`),以 `custom` 来源报告。 |
+| `dirs` | `[]` | 每个目录一个开关：`{ path, enabled, label }` 条目，允许 `~`；路径命中内置根即开关该根（优先于 `disabledAgents`），其余路径作为自定义目录，`label` 为面板分组名。 |
 | `disabledAgents` | `[]` | 扫描时跳过的 Agent id,如 `['magent', 'qoder']`。 |
 | `maxDescChars` | `400` | 列表里描述的最长字符数。 |
 | `maxReadChars` | `60000` | `read_skill` 返回正文的最长字符数。 |

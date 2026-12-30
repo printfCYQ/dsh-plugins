@@ -53,7 +53,7 @@ dsh plugin --profile <your-profile> add /path/to/dsh-skill-hub
 
 | Field | Default | Meaning |
 |---|---|---|
-| `extraDirs` | `[]` | Extra skill root directories to scan (`~` allowed), reported as the `custom` agent. |
+| `dirs` | `[]` | One switch per directory: `{ path, enabled, label }` entries (`~` allowed); an entry matching a built-in root toggles it (winning over `disabledAgents`), any other path adds a custom root with `label` as its panel group name. |
 | `disabledAgents` | `[]` | Agent ids to skip in the scan, e.g. `['magent', 'qoder']`. |
 | `maxDescChars` | `400` | Longest listed description in characters. |
 | `maxReadChars` | `60000` | Longest SKILL.md body `read_skill` returns. |

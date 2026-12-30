@@ -20,25 +20,29 @@
 
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expandTilde, parseSkillMeta, AGENT_ROOTS, resolveWorkspaceRoots, dedupeRoots } from './shared.js'
+import { dirSwitches, expandTilde, parseSkillMeta, AGENT_ROOTS, resolveWorkspaceRoots, dedupeRoots, rootSwitchKey } from './shared.js'
 
 /** Registry-facing provider name; must equal every candidate's `provider`. */
 export const CATALOG_PROVIDER_NAME = 'skill-hub'
 
 /**
  * Resolve the configured static catalog roots to concrete directories.
+ * Directories switched off through config `dirs` never register, so a
+ * disabled directory disappears from the catalog together with the scan.
  * @param config - plugin config (catalogAgents / catalogDirs / catalogRank).
  * @returns root descriptors with registry source labels and ranks.
  */
 export function catalogRoots(config) {
   const rank = Number.isFinite(config.catalogRank) ? config.catalogRank : 360
   const wanted = new Set((config.catalogAgents ?? []).map(id => String(id).toLowerCase()))
+  const switches = dirSwitches(config)
   const roots = []
   const seen = new Set()
   for (const agent of AGENT_ROOTS) {
     if (!wanted.has(agent.id.toLowerCase())) continue
     for (const dir of agent.dirs) {
       const path = expandTilde(dir)
+      if (switches.get(rootSwitchKey(path)) === false) continue
       if (seen.has(path)) continue
       seen.add(path)
       roots.push({ path, source: `user-${agent.id}`, rank })
@@ -46,6 +50,7 @@ export function catalogRoots(config) {
   }
   for (const dir of config.catalogDirs ?? []) {
     const path = expandTilde(String(dir))
+    if (switches.get(rootSwitchKey(path)) === false) continue
     if (path === '' || seen.has(path)) continue
     seen.add(path)
     roots.push({ path, source: 'custom', rank })

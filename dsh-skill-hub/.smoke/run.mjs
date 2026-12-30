@@ -117,7 +117,7 @@ try {
   writeFileSync(join(noGitSkills, 'plain-agent', 'SKILL.md'), '---\nname: plain-agent-skill\ndescription: Agent workspace skill without git\n---\n')
 
   // Every built-in root disabled, so scans only ever see the fixtures.
-  const fixtureOnly = { disabledAgents: AGENT_ROOTS.map(agent => agent.id), extraDirs: [rootDir] }
+  const fixtureOnly = { disabledAgents: AGENT_ROOTS.map(agent => agent.id), dirs: [{ path: rootDir, enabled: true }] }
 
   await test('catalogRoots resolves agents + custom dirs, dedupes, applies rank', async () => {
     const roots = catalogRoots({ catalogAgents: ['claude', 'CODEX'], catalogDirs: [rootDir, '~/definitely-missing-xyz'], catalogRank: 400 })
@@ -220,7 +220,7 @@ try {
   })
 
   await test('resolveScanRoots drops workspace roots that duplicate a global root', async () => {
-    const config = { extraDirs: [join(project, '.dsh', 'skills')], disabledAgents: AGENT_ROOTS.map(agent => agent.id) }
+    const config = { dirs: [{ path: join(project, '.dsh', 'skills'), enabled: true }], disabledAgents: AGENT_ROOTS.map(agent => agent.id) }
     const { roots, workspaceRootCount } = await resolveScanRoots(config, project)
     const hits = roots.filter(root => root.path === join(project, '.dsh', 'skills'))
     assert.equal(hits.length, 1)
@@ -499,12 +499,48 @@ try {
     assert.equal(read.ok, true)
   })
 
-  await test('buildRoots respects disabledAgents and extraDirs', async () => {
-    const roots = buildRoots({ disabledAgents: ['claude'], extraDirs: [rootDir] })
+  await test('buildRoots respects disabledAgents and dirs entries', async () => {
+    const roots = buildRoots({ disabledAgents: ['claude'], dirs: [{ path: rootDir, enabled: true }] })
     const ids = roots.map(root => root.agent)
     assert.ok(!ids.includes('claude'))
     assert.ok(ids.includes('custom'))
     assert.ok(roots.find(root => root.agent === 'custom').path === rootDir)
+  })
+
+  await test('dirs switches toggle built-in roots and win over disabledAgents', async () => {
+    const off = buildRoots({ dirs: [{ path: '~/.claude/skills', enabled: false }] })
+    assert.ok(!off.some(root => root.agent === 'claude')) // switched off → not scanned at all
+    assert.ok(off.some(root => root.agent === 'codex')) // others unaffected
+    const on = buildRoots({ disabledAgents: ['claude'], dirs: [{ path: '~/.claude/skills', enabled: true }] })
+    assert.ok(on.some(root => root.agent === 'claude')) // the entry wins over the coarse agent hide
+  })
+
+  await test('dirs entries add custom roots with optional labels and tilde expansion', async () => {
+    const roots = buildRoots({ dirs: [
+      { path: rootDir, enabled: true, label: 'Team skills' },
+      { path: '~/definitely-missing-xyz', enabled: true },
+      { path: rootDir + '-disabled', enabled: false },
+    ] })
+    const custom = roots.filter(root => root.agent === 'custom')
+    assert.equal(custom.length, 2)
+    assert.equal(custom[0].agentLabel, 'Team skills')
+    assert.equal(custom[0].path, rootDir)
+    assert.equal(custom[1].agentLabel, 'Custom 2') // no label → positional fallback
+    assert.ok(custom[1].path.startsWith('/'))
+    assert.ok(!roots.some(root => root.path === rootDir + '-disabled'))
+  })
+
+  await test('catalogRoots drops switched-off directories', async () => {
+    const config = {
+      catalogAgents: ['claude', 'codex'],
+      catalogDirs: [rootDir],
+      dirs: [{ path: '~/.claude/skills', enabled: false }, { path: rootDir, enabled: false }],
+    }
+    const roots = catalogRoots(config)
+    const sources = roots.map(root => root.source)
+    assert.ok(!sources.includes('user-claude')) // switched off → not catalogued either
+    assert.ok(sources.includes('user-codex'))
+    assert.ok(!sources.includes('custom')) // catalogDirs entry disabled
   })
 
   // --- stubbed smoke imports ---

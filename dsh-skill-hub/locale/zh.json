@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "dsh-skill-hub",
-    "description": "只读聚合本机全部技能目录：各 Coding Agent 的全局 skills 目录（universal ~/.agents/skills、Claude Code、Codex、Cursor、Gemini、Windsurf、Copilot 等 20+ 处），加上当前会话的工作区技能目录（<project>/.agents/skills、<project>/.dsh/skills，向上找到最近的 .git 为项目根）。Agent 工具：list_skills 跨全部来源列出/过滤/搜索技能（含路径与软链状态，agent 传 'workspace' 可筛全部工作区来源），read_skill 读取 SKILL.md 全文。可视化面板：右侧栏「Skills 总览」标签页，工作区分组置顶、按 Agent 分组（可折叠）、搜索、查看技能全文，并支持一键把 /技能名 引用进当前会话输入框。目录注册：配置指定 Agent（catalogAgents，默认 claude）的全局技能目录与可选的工作区目录（catalogWorkspace，默认关——DSH 自带 provider 已注册 <project>/.dsh/skills 与 <project>/.agents/skills）注册进当前会话技能注册表，其技能在输入框以蓝色 chip 呈现、/斜杠菜单可直引、skill 工具可加载正文。每次调用实时扫描，不写入任何目录；插件配置可用 extraDirs 添加自定义目录、disabledAgents 隐藏指定 Agent、workspaceScan/workspaceRoot/workspaceDirs 调整工作区扫描、catalogAgents/catalogWorkspace/catalogDirs/catalogRank 调整目录注册范围与优先级。",
+    "description": "只读聚合本机全部技能目录：各 Coding Agent 的全局 skills 目录（universal ~/.agents/skills、Claude Code、Codex、Cursor、Gemini、Windsurf、Copilot 等 20+ 处），加上当前会话的工作区技能目录（<project>/.agents/skills、<project>/.dsh/skills，向上找到最近的 .git 为项目根）。Agent 工具：list_skills 跨全部来源列出/过滤/搜索技能（含路径与软链状态，agent 传 'workspace' 可筛全部工作区来源），read_skill 读取 SKILL.md 全文。可视化面板：右侧栏「Skills 总览」标签页，工作区分组置顶、按 Agent 分组（可折叠）、搜索、查看技能全文，并支持一键把 /技能名 引用进当前会话输入框。目录注册：配置指定 Agent（catalogAgents，默认 claude）的全局技能目录与可选的工作区目录（catalogWorkspace，默认关——DSH 自带 provider 已注册 <project>/.dsh/skills 与 <project>/.agents/skills）注册进当前会话技能注册表，其技能在输入框以蓝色 chip 呈现、/斜杠菜单可直引、skill 工具可加载正文。每次调用实时扫描，不写入任何目录；插件配置用 dirs 为每个目录配置独立开关（可添加自定义目录，条目可带显示名；命中内置根即开关该根，优先于 disabledAgents）、workspaceScan/workspaceRoot/workspaceDirs 调整工作区扫描、catalogAgents/catalogWorkspace/catalogDirs/catalogRank 调整目录注册范围与优先级。",
     "detail": "docs/DETAIL.md"
   }
 }

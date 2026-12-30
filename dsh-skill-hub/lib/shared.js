@@ -359,27 +359,77 @@ export async function readSkillAt(roots, skillPath, maxDescChars) {
   return undefined
 }
 
-/** Build the deduplicated root list from the built-in table plus `extraDirs`. */
+/**
+ * Per-directory switches from config `dirs`: one entry per directory — an
+ * absolute or `~`-prefixed `path`, an enable switch, and an optional display
+ * label. An entry whose path resolves to a built-in agent root toggles that
+ * root and wins over `disabledAgents`; any other path adds a custom root.
+ */
+export function dirSwitches(config) {
+  const switches = new Map()
+  for (const entry of config.dirs ?? []) {
+    if (entry === null || typeof entry !== 'object') continue
+    if (typeof entry.path !== 'string' || entry.path.trim() === '') continue
+    switches.set(rootSwitchKey(entry.path), entry.enabled !== false)
+  }
+  return switches
+}
+
+/** Absolute normalized match key for one configured directory path. */
+export function rootSwitchKey(path) {
+  return resolve(expandTilde(String(path).trim()))
+}
+
+/** Display labels for custom dirs entries, keyed like `rootSwitchKey`. */
+function customDirLabels(config) {
+  const labels = new Map()
+  for (const entry of config.dirs ?? []) {
+    if (entry === null || typeof entry !== 'object') continue
+    if (typeof entry.path !== 'string' || entry.path.trim() === '') continue
+    if (typeof entry.label === 'string' && entry.label.trim() !== '') {
+      labels.set(rootSwitchKey(entry.path), entry.label.trim())
+    }
+  }
+  return labels
+}
+
+/**
+ * Build the deduplicated root list from the built-in table plus the `dirs`
+ * entries. A directory is scanned when its switch says so: an entry toggles
+ * its directory (built-in or custom) directly, and a built-in without an
+ * entry follows its agent's `disabledAgents` state.
+ */
 export function buildRoots(config) {
   const disabled = new Set((config.disabledAgents ?? []).map(id => id.toLowerCase()))
+  const switches = dirSwitches(config)
+  const labels = customDirLabels(config)
   const roots = []
   const seen = new Set()
+  const builtinKeys = new Set()
   for (const agent of AGENT_ROOTS) {
-    if (disabled.has(agent.id.toLowerCase())) continue
     for (const dir of agent.dirs) {
       const path = expandTilde(dir)
-      if (seen.has(path)) continue
-      seen.add(path)
+      const key = resolve(path)
+      builtinKeys.add(key)
+      const enabled = switches.has(key) ? switches.get(key) === true : !disabled.has(agent.id.toLowerCase())
+      if (!enabled) continue
+      if (seen.has(key)) continue
+      seen.add(key)
       roots.push({ agent: agent.id, agentLabel: agent.label, path })
     }
   }
   let customIndex = 0
-  for (const dir of config.extraDirs ?? []) {
-    const path = expandTilde(String(dir))
-    if (path === '' || seen.has(path)) continue
-    seen.add(path)
+  for (const entry of config.dirs ?? []) {
+    if (entry === null || typeof entry !== 'object') continue
+    if (typeof entry.path !== 'string' || entry.path.trim() === '') continue
+    if (entry.enabled === false) continue
+    const path = expandTilde(entry.path.trim())
+    const key = resolve(path)
+    if (builtinKeys.has(key)) continue // the entry only toggles the built-in
+    if (seen.has(key)) continue
+    seen.add(key)
     customIndex += 1
-    roots.push({ agent: 'custom', agentLabel: `Custom ${customIndex}`, path })
+    roots.push({ agent: 'custom', agentLabel: labels.get(key) ?? `Custom ${customIndex}`, path })
   }
   return roots
 }

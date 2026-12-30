@@ -42,8 +42,15 @@ export const inject = ['tools', 'skills', 'workingDirectory']
 
 /** Plugin configuration; every field has a default, so `config: {}` validates. */
 export const Config = z.object({
-  /** Extra skill root directories to scan, `~` allowed; reported as the `custom` agent. */
-  extraDirs: z.array(z.string()).default([]),
+  /** Per-directory switches: one entry per directory — a `~`-allowed `path`,
+    * an enable switch, and an optional display label. An entry whose path
+    * matches a built-in agent root toggles that root (winning over
+    * `disabledAgents`); any other path adds a custom root. */
+  dirs: z.array(z.object({
+    path: z.string().default(''),
+    enabled: z.boolean().default(true),
+    label: z.string().default(''),
+  })).default([]),
   /** Agent ids to skip, e.g. ['magent', 'qoder']. */
   disabledAgents: z.array(z.string()).default([]),
   /** Longest listed description in characters. */
