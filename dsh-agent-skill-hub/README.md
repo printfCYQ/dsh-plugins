@@ -31,6 +31,9 @@ Skills pile up across tools: Claude Code keeps them in `~/.claude/skills`, Codex
 | Right-sidebar panel | A "Skills 总览" tab: workspace groups first, collapsible per-agent groups, search, the full SKILL.md body on selection, copy path, broken-link, invalid-name and same-name-shadowing badges, and one-click quoting of `/skill-name` into the active session's composer. |
 | Catalog registration | Registers the configured agents' global dirs (`catalogAgents`, default `claude`) and optionally the workspace dirs (`catalogWorkspace`, default off — the shipped filesystem provider already registers the project dirs) into the session skill registry, so those skills render as blue chips, appear in the slash menu, and load via the `skill` tool. |
 
+
+![Skills panel: workspace groups first, per-agent groups with scan-status badges, and the full SKILL.md body on selection](./docs/screenshots/panel.png)
+
 Scanning happens per call; nothing is written and nothing is watched. Every root is read-only.
 
 ## Installation
@@ -52,6 +55,9 @@ dsh plugin --profile <your-profile> add /path/to/dsh-agent-skill-hub
 ```
 
 ## Configuration
+
+
+![Settings → Skill hub: one scan switch per directory, add custom directories with labels](./docs/screenshots/settings.png)
 
 Everything is configurable in **Settings → Skill hub** (per-directory switches, custom directories with labels, workspace scan — changes apply immediately) or in the plugin's config:
 

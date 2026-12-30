@@ -29,6 +29,8 @@
 | 右侧栏面板 | 「Skills 总览」标签页:工作区分组置顶、按 Agent 分组可折叠、搜索、选中查看 SKILL.md 全文、复制路径、坏链、名称不合规与同名未生效徽章,一键把 `/技能名` 引用进当前会话输入框。 |
 | 目录注册 | 把指定 Agent(catalogAgents,默认 `claude`)的全局目录、可选的工作区目录(catalogWorkspace,默认关——DSH 自带 provider 已注册项目级目录)注册进会话技能注册表,这些技能在输入框渲染为蓝色 chip、出现在 / 斜杠菜单、可由 `skill` 工具加载正文。 |
 
+![Skills 面板:工作区分组置顶、按 Agent 分组带状态徽章,选中查看 SKILL.md 全文](./docs/screenshots/panel.png)
+
 每次调用实时扫描;不写入任何目录、不监听任何变化。所有根目录只读。
 
 ## 安装
@@ -48,6 +50,9 @@ dsh plugin --profile <你的 profile> add dsh-agent-skill-hub@latest
 ```sh
 dsh plugin --profile <你的 profile> add /path/to/dsh-agent-skill-hub
 ```
+
+
+![设置 → Skill hub：每目录一个「扫描」开关，可添加带显示名的自定义目录](./docs/screenshots/settings.png)
 
 ## 配置
 
