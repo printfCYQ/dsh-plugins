@@ -2,6 +2,10 @@
 
 给 DeepSeek Harness 会话中的 Markdown 代码块加一层"镜头"：折叠超长代码块、展示 fence meta、按需行号。纯客户端插件——宿主的代码渲染（shiki 高亮、流式增量、复制、换行开关）原样保留。
 
+![折叠态实拍：meta chip + 渐隐 + 展开按钮 + 行号沟槽](./screenshots/folded.png)
+
+![展开态实拍：操作条三件套（行号 / 全屏 / 收起）](./screenshots/expanded.png)
+
 ## 它做什么
 
 | 能力 | 规则 |

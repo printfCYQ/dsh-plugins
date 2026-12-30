@@ -19,6 +19,8 @@
 
 Code blocks in agent conversations easily run hundreds of lines: finding anything means endless scrolling, and revisiting an implementation after the fact means digging from the top. Code lens adds a lens around every Markdown code fence — **fold long blocks, surface fence meta, add line numbers on demand** — while the host's own rendering (shiki highlighting, incremental streaming, copy, wrap toggle) stays exactly as it is. It is a pure client plugin: no session listeners, no log writes, no tool chain changes.
 
+![Folded state: meta chip, fade, expand pill, line-number gutter](./docs/screenshots/folded.png)
+
 ## Features
 
 | Feature | Behavior |
@@ -59,6 +61,8 @@ dsh plugin --profile <your profile> add /path/to/dsh-code-lens
 ### Fold and expand
 
 Settled blocks beyond the threshold collapse automatically, with a fade hinting at the hidden tail; "Expand all (N lines)" in the bottom-right corner unfolds in place, "Collapse" folds back. Streaming blocks never fold; `math` (renders as a formula) and `action-card` (host interactive cards) are never wrapped. Folding clips with max-height — the content stays in the DOM, so find-in-page, copy, and the host's copy button all keep working.
+
+![Expanded state: action row (line numbers / fullscreen / collapse) and gutter](./docs/screenshots/expanded.png)
 
 ### Meta chip
 
