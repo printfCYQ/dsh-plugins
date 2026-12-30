@@ -339,6 +339,13 @@ export async function apply(ctx, config) {
         writable: sctx.settings.writable !== false,
       }
     }
+    // Effective catalog state (defaults applied): the client must toggle from
+    // this, never from the raw stored value — an absent catalogAgents would
+    // otherwise drop the built-in defaults on the first toggle.
+    const catalogStateOf = () => ({
+      agents: readField(config.catalogAgents, []),
+      dirs: readField(config.catalogDirs, []),
+    })
     const writeJson = (res, status, payload) => {
       const body = JSON.stringify(payload)
       res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': Buffer.byteLength(body) })
@@ -373,7 +380,7 @@ export async function apply(ctx, config) {
               writeJson(res, 404, { ok: false, error: { message: `settings namespace "${SETTINGS_NS}" is not mounted` } })
               return
             }
-            writeJson(res, 200, { ok: true, view, builtIns: builtinRootState(config) })
+            writeJson(res, 200, { ok: true, view, builtIns: builtinRootState(config), catalog: catalogStateOf() })
             return
           }
           if (method === 'settings' && req.method === 'POST') {
@@ -384,7 +391,7 @@ export async function apply(ctx, config) {
               return
             }
             await sctx.settings.update(SETTINGS_NS, patch, typeof body.expectedRevision === 'number' ? body.expectedRevision : undefined)
-            writeJson(res, 200, { ok: true, view: viewOf(), builtIns: builtinRootState(config) })
+            writeJson(res, 200, { ok: true, view: viewOf(), builtIns: builtinRootState(config), catalog: catalogStateOf() })
             return
           }
           writeJson(res, 404, { ok: false, error: { message: 'unknown method' } })

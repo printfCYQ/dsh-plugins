@@ -391,6 +391,9 @@ window.__ModuleLoader__.load({
 			var builtInsState = React.useState([]);
 			var builtIns = builtInsState[0];
 			var setBuiltIns = builtInsState[1];
+			var catalogState = React.useState({ agents: [], dirs: [] });
+			var catalogEffective = catalogState[0];
+			var setCatalogEffective = catalogState[1];
 			var failedState = React.useState(null);
 			var failed = failedState[0];
 			var setFailed = failedState[1];
@@ -426,6 +429,7 @@ window.__ModuleLoader__.load({
 					setFailed(null);
 					setView({ value: payload.view && payload.view.value || {}, revision: payload.view && payload.view.revision, writable: payload.view.writable !== false });
 					setBuiltIns(Array.isArray(payload.builtIns) ? payload.builtIns : []);
+					setCatalogEffective(payload.catalog && Array.isArray(payload.catalog.agents) ? { agents: payload.catalog.agents, dirs: Array.isArray(payload.catalog.dirs) ? payload.catalog.dirs : [] } : { agents: [], dirs: [] });
 				}).catch(function(err) {
 					setFailed(String(err && err.message || err));
 				});
@@ -440,6 +444,7 @@ window.__ModuleLoader__.load({
 				return settingsRequest("POST", { patch: patch, expectedRevision: current.revision }).then(function(payload) {
 					setView({ value: payload.view && payload.view.value || {}, revision: payload.view && payload.view.revision, writable: payload.view.writable !== false });
 					setBuiltIns(Array.isArray(payload.builtIns) ? payload.builtIns : []);
+					setCatalogEffective(payload.catalog && Array.isArray(payload.catalog.agents) ? { agents: payload.catalog.agents, dirs: Array.isArray(payload.catalog.dirs) ? payload.catalog.dirs : [] } : { agents: [], dirs: [] });
 					setSavedAt(Date.now());
 					return true;
 				}).catch(function(err) {
@@ -451,12 +456,10 @@ window.__ModuleLoader__.load({
 				return savePatch({ dirs: nextEntries });
 			}, [savePatch]);
 			var catalogAgentsOf = function() {
-				var value = viewRef.current && viewRef.current.value;
-				return Array.isArray(value && value.catalogAgents) ? value.catalogAgents.map(String) : [];
+				return catalogEffective.agents;
 			};
 			var catalogDirsOf = function() {
-				var value = viewRef.current && viewRef.current.value;
-				return Array.isArray(value && value.catalogDirs) ? value.catalogDirs.map(String) : [];
+				return catalogEffective.dirs;
 			};
 			var toggleBuiltinCatalog = function(row) {
 				var current = catalogAgentsOf();
