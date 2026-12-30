@@ -18,3 +18,6 @@ draft_*/
 node_modules/
 .DS_Store
 dsh-code-lens/.smoke/host.copy.mjs
+
+# 打包产物
+dsh-code-lens/*.tgz
