@@ -42,8 +42,10 @@ window.__ModuleLoader__.load({
 			quotePlainTitle: "引用（未入目录：将以纯文本插入，不会变蓝）",
 			quotePlain: "该技能未入会话目录，/名称 会以纯文本插入（不会变蓝）。要让该目录的技能可被 / 引用：设置 → Skill hub，打开它的「目录」开关后刷新页面。",
 			scanLabel: "扫描",
-			catalogLabel: "目录",
-			catalogHint: "「目录」开关打开后，该目录的技能进入会话技能目录，输入 /名称 会变蓝；拨动后刷新页面（或新开会话）生效。",
+			catalogLabel: "入目录",
+			catalogHint: "「入目录」不影响面板列表：它决定该目录的技能是否进入会话技能目录——输入 /名称 变蓝、进斜杠菜单、点引用变 chip。拨动后刷新页面（或新开会话）生效；验证方式：开 codex 的「入目录」→ 刷新 → 输入 /test-codex-hello 变蓝。",
+			switchesDesc: "两个开关管不同的事：「扫描」= 出现在面板与 list_skills 列表里；「入目录」= 输入 /名称 变蓝（斜杠菜单、引用变 chip）。面板列表只受「扫描」影响，不会因「入目录」变化。",
+			builtinDesc: "每个目录两个开关：「扫描」控制是否出现在面板与 list_skills；「入目录」控制 /名称 是否变蓝。开启立即生效。",
 			inCatalog: "已入目录",
 			inCatalogHint: "已注册进当前会话的技能目录：输入 /名称 即可直接引用",
 			invalidName: "名称不合规",
@@ -59,7 +61,6 @@ window.__ModuleLoader__.load({
 			saving: "保存中…",
 			saved: "已保存",
 			builtinTitle: "目录开关",
-			builtinDesc: "每个目录一个开关：关闭后该目录不参与扫描，也不进入会话技能目录；开启立即生效。",
 			customTitle: "自定义目录",
 			customDesc: "配置里的目录即全局目录，对所有会话生效；工作区技能目录另算，随会话工作目录变化。",
 			pathLabel: "路径",
@@ -93,8 +94,9 @@ window.__ModuleLoader__.load({
 			quotePlainTitle: "Quote (not in catalog: inserts plain text, no chip)",
 			quotePlain: "This skill is not in the session catalog; /name is inserted as plain text (no chip). To make this directory's skills /-invocable: Settings → Skill hub, switch its Catalog on, then refresh.",
 			scanLabel: "Scan",
-			catalogLabel: "Catalog",
-			catalogHint: "With the catalog switch on, this directory's skills enter the session skill catalog and /name turns blue; refresh the page (or start a new session) after toggling.",
+			catalogLabel: "In catalog",
+			catalogHint: "The catalog switch does not change any list: it decides whether this directory's skills enter the session skill catalog — /name turns blue, joins the slash menu, and quoting yields a chip. Refresh the page (or start a new session) after toggling.",
+			switchesDesc: "The two switches control different things: Scan = appears in the panel and list_skills; In catalog = /name turns blue (slash menu, chip on quote). The panel list only follows Scan — it will not change when you toggle In catalog.",
 			inCatalog: "in catalog",
 			inCatalogHint: "Registered into this session's skill catalog; typing /name quotes it directly",
 			invalidName: "invalid name",
@@ -110,7 +112,7 @@ window.__ModuleLoader__.load({
 			saving: "Saving…",
 			saved: "Saved",
 			builtinTitle: "Directory switches",
-			builtinDesc: "One switch per directory: a switched-off directory is neither scanned nor registered into the session skill catalog; changes apply immediately.",
+			builtinDesc: "Two switches per directory: Scan controls the panel and list_skills; In catalog controls whether /name turns blue. Changes apply immediately.",
 			customTitle: "Custom directories",
 			customDesc: "Directories configured here are global and apply to every session; the workspace skill directories are separate and follow each session's working directory.",
 			pathLabel: "Path",
@@ -528,6 +530,7 @@ window.__ModuleLoader__.load({
 			var children = [];
 			children.push(React.createElement("style", null, SETTINGS_CSS));
 			children.push(React.createElement("h2", { className: "shset-title" }, t("nav")));
+			children.push(React.createElement("div", { className: "shset-note" }, t("switchesDesc")));
 			if (failed !== null && view === undefined) {
 				children.push(React.createElement("p", { className: "shset-error" }, t("unavailable") + " " + failed));
 				return React.createElement("div", { className: "shset-page" }, children);
