@@ -72,7 +72,13 @@ export function clamp(text, maxChars) {
 export function expandTilde(path) {
   if (path === '~') return homedir()
   if (path.startsWith('~/')) return join(homedir(), path.slice(2))
+  if (/^%userprofile%([\\/].*)?$/i.test(path)) return join(homedir(), path.slice('%USERPROFILE%'.length))
   return path
+}
+
+/** Whether one config/side path comparison folds case (Windows filesystems do). */
+function foldsCase(platform) {
+  return platform === 'win32'
 }
 
 /** Whether a scanned row came from a workspace root (agent id prefix). */
@@ -362,11 +368,13 @@ async function scanRoot(agent, agentLabel, rootPath, maxDescChars) {
  * @returns the row, or undefined when the path is outside every root, hidden,
  *   missing, or not a skill.
  */
-export async function readSkillAt(roots, skillPath, maxDescChars) {
+export async function readSkillAt(roots, skillPath, maxDescChars, platform = process.platform) {
   const target = resolve(String(skillPath))
+  const fold = (value) => foldsCase(platform) ? value.toLowerCase() : value
   for (const root of roots) {
     const rootPath = resolve(root.path)
-    if (target !== rootPath && !target.startsWith(rootPath + sep)) continue
+    const inside = fold(target) === fold(rootPath) || fold(target).startsWith(fold(rootPath) + sep)
+    if (!inside) continue
     const entryName = basename(target)
     if (entryName === '' || entryName.startsWith('.')) return undefined // hidden entries never scan
     return await scanEntry(root.agent, root.agentLabel, rootPath, { name: entryName }, maxDescChars)
@@ -380,29 +388,30 @@ export async function readSkillAt(roots, skillPath, maxDescChars) {
  * label. An entry whose path resolves to a built-in agent root toggles that
  * root and wins over `disabledAgents`; any other path adds a custom root.
  */
-export function dirSwitches(config) {
+export function dirSwitches(config, platform = process.platform) {
   const switches = new Map()
   for (const entry of readField(config.dirs, []) ?? []) {
     if (entry === null || typeof entry !== 'object') continue
     if (typeof entry.path !== 'string' || entry.path.trim() === '') continue
-    switches.set(rootSwitchKey(entry.path), entry.enabled !== false)
+    switches.set(rootSwitchKey(entry.path, platform), entry.enabled !== false)
   }
   return switches
 }
 
 /** Absolute normalized match key for one configured directory path. */
-export function rootSwitchKey(path) {
-  return resolve(expandTilde(String(path).trim()))
+export function rootSwitchKey(path, platform = process.platform) {
+  const key = resolve(expandTilde(String(path).trim()))
+  return foldsCase(platform) ? key.toLowerCase() : key
 }
 
 /** Display labels for custom dirs entries, keyed like `rootSwitchKey`. */
-function customDirLabels(config) {
+function customDirLabels(config, platform = process.platform) {
   const labels = new Map()
   for (const entry of readField(config.dirs, []) ?? []) {
     if (entry === null || typeof entry !== 'object') continue
     if (typeof entry.path !== 'string' || entry.path.trim() === '') continue
     if (typeof entry.label === 'string' && entry.label.trim() !== '') {
-      labels.set(rootSwitchKey(entry.path), entry.label.trim())
+      labels.set(rootSwitchKey(entry.path, platform), entry.label.trim())
     }
   }
   return labels
@@ -414,17 +423,17 @@ function customDirLabels(config) {
  * its directory (built-in or custom) directly, and a built-in without an
  * entry follows its agent's `disabledAgents` state.
  */
-export function buildRoots(config) {
+export function buildRoots(config, platform = process.platform) {
   const disabled = new Set((readField(config.disabledAgents, []) ?? []).map(id => String(id).toLowerCase()))
-  const switches = dirSwitches(config)
-  const labels = customDirLabels(config)
+  const switches = dirSwitches(config, platform)
+  const labels = customDirLabels(config, platform)
   const roots = []
   const seen = new Set()
   const builtinKeys = new Set()
   for (const agent of AGENT_ROOTS) {
     for (const dir of agent.dirs) {
       const path = expandTilde(dir)
-      const key = resolve(path)
+      const key = rootSwitchKey(path, platform)
       builtinKeys.add(key)
       const enabled = switches.has(key) ? switches.get(key) === true : !disabled.has(agent.id.toLowerCase())
       if (!enabled) continue
@@ -439,7 +448,7 @@ export function buildRoots(config) {
     if (typeof entry.path !== 'string' || entry.path.trim() === '') continue
     if (entry.enabled === false) continue
     const path = expandTilde(entry.path.trim())
-    const key = resolve(path)
+    const key = rootSwitchKey(path, platform)
     if (builtinKeys.has(key)) continue // the entry only toggles the built-in
     if (seen.has(key)) continue
     seen.add(key)
@@ -508,15 +517,15 @@ export function dedupeRoots(roots) {
  * covers the path, otherwise the agent's `disabledAgents` default; `switched`
  * says whether an entry exists for it.
  */
-export function builtinRootState(config) {
+export function builtinRootState(config, platform = process.platform) {
   const disabled = new Set((readField(config.disabledAgents, []) ?? []).map(id => String(id).toLowerCase()))
-  const switches = dirSwitches(config)
+  const switches = dirSwitches(config, platform)
   const rows = []
   const seen = new Set()
   for (const agent of AGENT_ROOTS) {
     for (const dir of agent.dirs) {
       const path = expandTilde(dir)
-      const key = resolve(path)
+      const key = rootSwitchKey(path, platform)
       if (seen.has(key)) continue
       seen.add(key)
       const switched = switches.has(key)

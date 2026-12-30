@@ -19,7 +19,7 @@ import assert from 'node:assert/strict'
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { symlink } from 'node:fs/promises'
 import { EventEmitter } from 'node:events'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // --- bootstrap stubs + the tested copy -------------------------------------
@@ -70,7 +70,7 @@ for (const name of ['shared.js', 'remote.js', 'skill-catalog.js']) {
 
 // --- imports: logic from the real sources, smoke from the tested copy -------
 
-const { buildRoots, scanAll, parseSkillMeta, readSkillAt, AGENT_ROOTS, resolveWorkspaceRoots, resolveScanRoots, findProjectRoot, dedupeRoots, WORKSPACE_SEGMENTS, isWorkspaceRow }
+const { buildRoots, scanAll, parseSkillMeta, readSkillAt, expandTilde, builtinRootState, AGENT_ROOTS, resolveWorkspaceRoots, resolveScanRoots, findProjectRoot, dedupeRoots, WORKSPACE_SEGMENTS, isWorkspaceRow }
   = await import('../lib/shared.js')
 const { catalogRoots, workspaceCatalogRoots, SkillHubCatalogProvider, CATALOG_PROVIDER_NAME }
   = await import('../lib/skill-catalog.js')
@@ -616,6 +616,25 @@ try {
     assert.ok(!ids.includes('claude'), 'disabledAgents honored through the ref')
     const { roots: merged } = await resolveScanRoots(config, project)
     assert.ok(merged.length >= 2)
+  })
+
+  await test('windows: case-folded switch keys and %USERPROFILE% expansion', async () => {
+    // darwin control: a differently-cased entry is just a missing custom dir;
+    // the built-in stays enabled because matching is case-sensitive here.
+    const macRoots = buildRoots({ dirs: [{ path: '~/.CLAUDE/SKILLS', enabled: false }] })
+    assert.ok(macRoots.some(root => root.agent === 'claude'), 'case-sensitive platform keeps the built-in enabled')
+    // win32: the folded entry toggles the built-in itself.
+    const winRoots = buildRoots({ dirs: [{ path: '~/.CLAUDE/SKILLS', enabled: false }] }, 'win32')
+    assert.ok(!winRoots.some(root => root.agent === 'claude'), 'win32 folds case: the entry toggles the built-in')
+    assert.ok(winRoots.some(root => root.agent === 'codex'), 'other built-ins unaffected')
+    // %USERPROFILE% expansion (Windows accepts forward slashes as separators).
+    assert.equal(expandTilde('%USERPROFILE%'), homedir())
+    assert.equal(expandTilde('%userprofile%/skills'), join(homedir(), 'skills'))
+    // builtinRootState reflects the folded switch state on win32.
+    const rows = builtinRootState({ dirs: [{ path: '~/.CLAUDE/SKILLS', enabled: false }] }, 'win32')
+    const claude = rows.find(row => row.id === 'claude')
+    assert.equal(claude.enabled, false)
+    assert.equal(claude.switched, true)
   })
 
   await test('catalogRoots drops switched-off directories', async () => {
