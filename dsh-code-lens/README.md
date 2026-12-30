@@ -95,7 +95,7 @@ Writes apply live (volatile) — no restart needed; when the settings service is
 | [0.1.0](https://www.npmjs.com/package/dsh-code-lens/v/0.1.0) | Folding: threshold decisions, streaming/math/action-card exclusions, zero-intrusion contract |
 | [0.2.0](https://www.npmjs.com/package/dsh-code-lens/v/0.2.0) | Meta chip, CSS line numbers with a per-block toggle |
 | [0.3.0](https://www.npmjs.com/package/dsh-code-lens/v/0.3.0) | Preferences: own protected route + module-level store + three General display rows |
-| 0.4.0 | Copy selection as code block, fullscreen viewer (shell.overlay), folding memory |
+| [0.4.1](https://www.npmjs.com/package/dsh-code-lens/v/0.4.1) | Copy selection as code block, fullscreen viewer (shell.overlay), folding memory, scroll anchoring (current release) |
 
 ## Design notes
 
